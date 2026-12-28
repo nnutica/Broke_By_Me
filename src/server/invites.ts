@@ -2,6 +2,12 @@ import { db } from "./db";
 
 export const normEmail = (email: string) => email.trim().toLowerCase();
 
+/** ปกติใครมี Google ก็สมัครได้ ตั้ง INVITE_ONLY=1 เมื่ออยากให้เข้าได้เฉพาะคนที่เชิญ */
+export const inviteOnly = () => process.env.INVITE_ONLY === "1";
+
+/** ต้องเป็นเมลที่ผู้ให้บริการยืนยันแล้ว ไม่งั้นใครก็เอาเมลคนอื่นมาสมัครได้ */
+export const canSignUp = async (u: { email: string; emailVerified: boolean }) => (!inviteOnly() && u.emailVerified) || isInvited(u.email);
+
 export async function isInvited(email: string): Promise<boolean> {
   const e = normEmail(email);
   if (process.env.OWNER_EMAIL && e === normEmail(process.env.OWNER_EMAIL)) return true;

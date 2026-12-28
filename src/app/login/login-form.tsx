@@ -21,6 +21,12 @@ export function LoginForm({ google }: { google: boolean }) {
   };
   return (
     <div className="grid w-[min(360px,100%)] gap-3.5 text-left">
+      {google && (
+        <>
+          <Button disabled={busy} onClick={() => attempt(() => authClient.signIn.social({ provider: "google", callbackURL: "/", errorCallbackURL: "/login" }))}>เข้าด้วย Google</Button>
+          <div className="flex items-center gap-3 text-sm text-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">หรือใช้รหัสผ่าน</div>
+        </>
+      )}
       <form className="grid gap-3.5" noValidate onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
@@ -31,9 +37,8 @@ export function LoginForm({ google }: { google: boolean }) {
         <Field label="อีเมล" name="email" type="email" autoComplete="username" />
         <Field label="รหัสผ่าน" name="password" type="password" autoComplete="current-password" />
         {error && <ErrorText>{error}</ErrorText>}
-        <Button disabled={busy}>เข้าใช้งาน</Button>
+        <Button variant={google ? "secondary" : "default"} disabled={busy}>เข้าใช้งาน</Button>
       </form>
-      {google && <Button variant="secondary" disabled={busy} onClick={() => attempt(() => authClient.signIn.social({ provider: "google", callbackURL: "/", errorCallbackURL: "/login" }))}>เข้าด้วย Google</Button>}
     </div>
   );
 }

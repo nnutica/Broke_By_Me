@@ -5,7 +5,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/labels";
 import { db } from "./db";
-import { isInvited, markInviteUsed } from "./invites";
+import { canSignUp, markInviteUsed } from "./invites";
 import { clearAttempts, countAttempt } from "./throttle";
 
 const need = (name: string) => {
@@ -29,7 +29,7 @@ export const authOptions = () =>
     baseURL: need("BETTER_AUTH_URL"),
     secret: need("BETTER_AUTH_SECRET"),
     database: prismaAdapter(db, { provider: "postgresql" }),
-    // สมัครเองไม่ได้ ตั้งรหัสผ่านครั้งแรกผ่านลิงก์จากเจ้าของแอพเท่านั้น ดู join.ts
+    // สมัครด้วยรหัสผ่านตรงๆ ไม่ได้ เพราะแอพส่งเมลยืนยันไม่ได้ ให้เข้าด้วย Google ก่อนแล้วตั้งรหัสในหน้าตั้งค่า หรือใช้ลิงก์จาก join.ts
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: PASSWORD_MIN, maxPasswordLength: PASSWORD_MAX },
     socialProviders: googleReady() ? { google: { clientId: need("GOOGLE_CLIENT_ID"), clientSecret: need("GOOGLE_CLIENT_SECRET"), prompt: "select_account" } } : {},
     account: { updateAccountOnSignIn: false },
@@ -46,7 +46,7 @@ export const authOptions = () =>
       user: {
         create: {
           // คืน false = ไม่สร้างบัญชี Better Auth จะพากลับหน้า login พร้อม ?error=
-          before: async (user) => ((await isInvited(user.email)) ? { data: { name: "", image: null } } : false),
+          before: async (user) => ((await canSignUp(user)) ? { data: { name: "", image: null } } : false),
           after: async (user) => markInviteUsed(user.email),
         },
       },

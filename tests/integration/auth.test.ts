@@ -24,7 +24,7 @@ const googleToken = () => [part({ alg: "RS256" }), part({ iss: "https://accounts
 const viaGoogle = () => auth().api.signInSocial({ body: { provider: "google", idToken: { token: googleToken(), accessToken: "SECRET-ACCESS" } } });
 const viaPassword = (password: string) => auth().api.signInEmail({ body: { email, password }, headers: new Headers({ "user-agent": "UA", "x-forwarded-for": "1.2.3.4" }) });
 
-beforeEach(() => { email = `t-${crypto.randomUUID()}@test.invalid`; google = { id: "g-" + email, email, emailVerified: true }; });
+beforeEach(() => { delete process.env.INVITE_ONLY; email = `t-${crypto.randomUUID()}@test.invalid`; google = { id: "g-" + email, email, emailVerified: true }; });
 afterEach(async () => {
   await db.user.deleteMany({ where: { email } });
   await db.invite.deleteMany({ where: { email } });
@@ -76,7 +76,17 @@ test("เดารหัสได้ 8 ครั้ง ยิงพร้อม�
   await expect(viaPassword(PASSWORD)).rejects.toMatchObject({ statusCode: 429 });
 });
 
-test("Google: ไม่ได้เชิญเข้าไม่ได้ เชิญแล้วเข้าได้ และเก็บแค่ที่ใช้", async () => {
+test("ปกติใครมี Google ก็สมัครได้ แต่เมลต้องยืนยันแล้ว", async () => {
+  google.emailVerified = false;
+  await expect(viaGoogle()).rejects.toThrow();
+  expect(await db.user.count({ where: { email } })).toBe(0);
+  google.emailVerified = true;
+  await viaGoogle();
+  expect(await db.user.count({ where: { email } })).toBe(1);
+});
+
+test("INVITE_ONLY ไม่ได้เชิญเข้าไม่ได้ เชิญแล้วเข้าได้ และเก็บแค่ที่ใช้", async () => {
+  process.env.INVITE_ONLY = "1";
   await expect(viaGoogle()).rejects.toThrow();
   expect(await db.user.count({ where: { email } })).toBe(0);
   await invite(email);

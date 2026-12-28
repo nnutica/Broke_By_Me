@@ -42,7 +42,7 @@ test("ไม่มี session ถูกพาไป login และ API ไม�
   const res = await request.get("/api/export", { maxRedirects: 0 });
   expect([302, 303, 307]).toContain(res.status());
   await page.goto("/login?error=unable_to_create_user");
-  await expect(page.getByText("อีเมลนี้ยังไม่ได้รับเชิญ")).toBeVisible();
+  await expect(page.getByText("เข้าใช้งานไม่สำเร็จ")).toBeVisible();
 });
 
 test("ตั้งรหัสจากลิงก์ เข้าด้วยรหัส เปลี่ยนรหัส และออกจากระบบ", async ({ context, page }) => {

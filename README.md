@@ -19,7 +19,7 @@ A personal finance web app that answers one question: **how much can I still spe
 - **Make it yours**: profile picture, custom background and adjustable glass
 - **Your data**: export everything to CSV or delete your account at any time
 
-Sign-up is closed. Only invited people can sign in, with Google or email and password.
+Anyone with a Google account can join. You can add a password later in settings.
 
 ## Tech stack
 
@@ -36,7 +36,7 @@ bun run migrate        # create the tables
 bun dev
 ```
 
-In a second terminal, create your sign-in link, then open it to set a password:
+No Google sign-in yet? In a second terminal, create a one-time link, then open it to set a password:
 
 ```bash
 bun run invite you@example.com
@@ -50,9 +50,10 @@ bun run invite you@example.com
 | `DATABASE_URL_UNPOOLED` | Yes | Neon connection string with pooling off, used for migrations |
 | `BETTER_AUTH_SECRET` | Yes | Random string that signs sessions |
 | `BETTER_AUTH_URL` | Yes | Address of the app, such as `http://localhost:3000` |
-| `OWNER_EMAIL` | Yes | The owner, who can sign in without an invite |
+| `OWNER_EMAIL` | Yes | Your email |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Turns on Google sign-in |
 | `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | No | Neon Object Storage, turns on profile pictures |
+| `INVITE_ONLY` | No | Set to `1` to let only invited people in |
 | `ALLOW_DB_TESTS` | No | Set to `1` on a development database only |
 
 ## Commands
