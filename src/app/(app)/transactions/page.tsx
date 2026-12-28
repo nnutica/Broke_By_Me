@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Card, SelectField } from "@/components/glass";
 import { PageTop } from "@/components/page-top";
 import { TransactionList } from "@/components/transactions";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { LinkSpinner, SearchButton } from "@/components/pending";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CATEGORIES } from "@/domain/categories";
 import { todayBangkok } from "@/domain/cycle";
@@ -36,11 +37,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           {category && <input type="hidden" name="category" value={category} />}
           <Input key={"q-" + q} className="w-auto flex-[1_1_220px]" name="q" defaultValue={q} placeholder="ค้นหารายการ" aria-label="ค้นหารายการ" autoComplete="off" />
           <SelectField key={"account-" + account} name="account" aria-label="บัญชี" defaultValue={account || "all"} options={[{ value: "all", label: "ทุกบัญชี" }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} className="w-auto flex-[0_1_200px]" />
-          <Button variant="secondary">ค้นหา</Button>
+          <SearchButton />
         </Form>
-        <div className="flex flex-wrap gap-2">{FILTERS.map((c) => <Link key={c.key} className={cn(buttonVariants({ variant: "secondary" }), "px-[15px] text-[15px]", category === c.key && "bg-white/90 font-semibold text-[#11131c] hover:bg-white")} href={link({ category: c.key })} aria-current={category === c.key ? "true" : undefined}>{c.name}</Link>)}</div>
+        <div className="flex flex-wrap gap-2">{FILTERS.map((c) => <Link key={c.key} className={cn(buttonVariants({ variant: "secondary" }), "relative px-[15px] text-[15px]", category === c.key && "bg-white/90 font-semibold text-[#11131c] hover:bg-white")} href={link({ category: c.key })} aria-current={category === c.key ? "true" : undefined}>{c.name}<LinkSpinner className="absolute right-0.5 size-3" /></Link>)}</div>
         <div><TransactionList items={items} accounts={accounts} today={todayBangkok()} empty="ไม่เจอรายการ ลองเปลี่ยนคำค้นหรือหมวด" /></div>
-        {nextCursor && <Link className={buttonVariants({ variant: "secondary" })} scroll={false} href={link({ show: String(take + 50) })}>ดูเพิ่ม</Link>}
+        {nextCursor && <Link className={buttonVariants({ variant: "secondary" })} scroll={false} href={link({ show: String(take + 50) })}>ดูเพิ่ม<LinkSpinner /></Link>}
       </Card>
     </>
   );

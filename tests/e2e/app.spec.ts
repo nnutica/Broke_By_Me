@@ -228,3 +228,21 @@ test("ภาษีคำนวณสดและตั้งค่าได้",
   await expect(page).toHaveURL(/login/);
   expect(await sql(`select id from "User" where id = $1`, [userId])).toHaveLength(0);
 });
+
+test("กดเมนูแล้วเห็นว่ากำลังโหลดทันที แม้ server ช้า", async ({ page }) => {
+  await start(page);
+  await page.waitForLoadState("networkidle");
+  await page.route("**/*", async (route) => {
+    const h = route.request().headers();
+    if (h.rsc && !h["next-router-prefetch"]) await new Promise((r) => setTimeout(r, 2500));
+    await route.continue();
+  });
+  await page.getByRole("navigation").getByRole("link", { name: "บัญชี", exact: true }).click();
+  await expect(page.getByText("กำลังโหลด")).toBeAttached({ timeout: 700 });
+  await expect(page.getByRole("navigation").getByRole("link", { name: "บัญชี", exact: true })).toHaveAttribute("aria-current", "page", { timeout: 700 });
+  await expect(page.getByRole("button", { name: "เพิ่มบัญชีหรือบัตร" })).toBeVisible();
+  await nav(page, "รายการ");
+  await expect(page.getByLabel("ค้นหารายการ")).toBeVisible();
+  await page.getByRole("link", { name: "อาหาร" }).click();
+  await expect(page.locator("a [data-pending]").first()).toBeVisible({ timeout: 700 });
+});
