@@ -101,6 +101,6 @@ export async function listSalaries(userId: string): Promise<(SalaryPeriod & { id
   return rows.map((r) => ({ id: r.id, effectiveMonth: fromDate(r.effectiveMonth), employer: r.employer, gross: num(r.grossSatang), sso: num(r.ssoSatang), withholding: num(r.withholdingSatang), provident: num(r.providentSatang) }));
 }
 
-export async function updateProfile(userId: string, p: { displayName?: string; background?: "city" | "own"; glassTint?: number; reduceEffects?: boolean }) {
+export async function updateProfile(userId: string, p: { displayName?: string; background?: string; glassTint?: number; reduceEffects?: boolean }) {
   await db.profile.update({ where: { userId }, data: { ...p, ...(p.displayName === undefined ? {} : { displayName: cleanName(p.displayName) }) } });
 }

@@ -95,6 +95,7 @@ model Profile {
   displayName   String
   payDay        Int // 1-31 ถ้าเดือนนั้นไม่มีวันนี้ ใช้วันสุดท้ายของเดือน
   background    String    @default("city") // city | own (รูปอยู่ใน IndexedDB)
+  avatarId      String?   // ไฟล์ avatars/<id> ใน Object Storage ว่าง = ใช้ตัวอักษรแรกของชื่อ
   glassTint     Int       @default(44) // 15-90
   reduceEffects Boolean   @default(false)
   onboardedAt   DateTime?

@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { addTransaction, removeTransaction, suggestCategory } from "@/app/actions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { CATEGORIES } from "@/domain/categories";
 import { formatBaht, parseBaht } from "@/domain/money";
 import { plain } from "@/lib/labels";
-import { Glass, useAction, useIdempotencyKey } from "./glass";
+import { Card, ErrorText, Segments, SelectField, useAction, useIdempotencyKey } from "./glass";
+import { CardHead } from "./layout";
 import type { AccountOption } from "./transactions";
 
 const TYPES = { EXPENSE: "รายจ่าย", INCOME: "รายรับ", REFUND: "คืนเงิน" } as const;
@@ -36,8 +39,8 @@ export function QuickAdd({ accounts, frequent }: { accounts: (AccountOption & { 
 
   const undo = (r: { id?: string }) => (r.id ? () => removeTransaction({ id: r.id }) : undefined);
   return (
-    <Glass className="card add">
-      <form className="stack" onSubmit={(e) => {
+    <Card className="col-span-full md:col-span-7 xl:col-span-5">
+      <form className="grid content-start gap-3.5" onSubmit={(e) => {
         e.preventDefault();
         const satang = parseBaht(amount);
         if (!satang) { setError("ใส่ยอดเงินก่อน"); input.current?.focus(); return; }
@@ -47,26 +50,28 @@ export function QuickAdd({ accounts, frequent }: { accounts: (AccountOption & { 
           onDone: () => { nextKey(); setAmount(""); setName(""); setTouched(false); input.current?.focus(); },
         });
       }}>
-        <div className="head">
-          <h2>จด{TYPES[kind]}</h2>
-          <div className="seg">{(Object.keys(TYPES) as Kind[]).map((k) => <button type="button" className="pill" key={k} aria-pressed={k === kind} onClick={() => setKind(k)}>{TYPES[k]}</button>)}</div>
+        <CardHead title={`จด${TYPES[kind]}`}>
+          <Segments label="ประเภทรายการ" value={kind} onChange={setKind} options={(Object.keys(TYPES) as Kind[]).map((k) => ({ value: k, label: TYPES[k] }))} />
+        </CardHead>
+        <label className="flex items-baseline gap-2 border-b border-white/35 focus-within:border-lime">
+          <input ref={input} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0" autoComplete="off" aria-label="จำนวนเงิน" className="w-0 flex-1 bg-transparent text-[46px] leading-[1.3] font-semibold tracking-tight outline-none placeholder:text-white/45" />
+          <span>บาท</span>
+        </label>
+        {error && <ErrorText>{error}</ErrorText>}
+        {kind !== "INCOME" && <Segments chips label="หมวด" value={category} onChange={(c) => { setCategory(c); setTouched(true); }} options={CATEGORIES.map((c) => ({ value: c.key as string, label: c.name }))} />}
+        <div className="grid grid-cols-2 gap-2.5">
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="ชื่อรายการ (ไม่ใส่ก็ได้)" aria-label="ชื่อรายการ" autoComplete="off" />
+          <SelectField aria-label={kind === "EXPENSE" ? "จ่ายด้วย" : "เข้าบัญชี"} value={account} onChange={setAccountId} options={list.map((a) => ({ value: a.id, label: a.name }))} />
         </div>
-        <label className="amt"><input ref={input} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0" autoComplete="off" aria-label="จำนวนเงิน" /><span>บาท</span></label>
-        {error && <p className="error" role="alert">{error}</p>}
-        {kind !== "INCOME" && <div className="wrap" role="group" aria-label="หมวด">{CATEGORIES.map((c) => <button type="button" className="pill" key={c.key} aria-pressed={c.key === category} onClick={() => { setCategory(c.key); setTouched(true); }}>{c.name}</button>)}</div>}
-        <div className="two">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="ชื่อรายการ (ไม่ใส่ก็ได้)" aria-label="ชื่อรายการ" autoComplete="off" />
-          <select className="field" value={account} onChange={(e) => setAccountId(e.target.value)} aria-label={kind === "EXPENSE" ? "จ่ายด้วย" : "เข้าบัญชี"}>{list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-        </div>
-        <button className="pill go" disabled={pending}>จด{TYPES[kind]}</button>
+        <Button disabled={pending}>จด{TYPES[kind]}</Button>
         {frequent.length > 0 && (
-          <div className="wrap" role="group" aria-label="จดด่วน">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="จดด่วน">
             {frequent.map((f) => (
-              <button type="button" className="pill" key={f.name + f.amount + f.accountId} disabled={pending} onClick={() => run(addTransaction, { type: "EXPENSE", amount: plain(f.amount), name: f.name, categoryKey: f.categoryKey, accountId: f.accountId, idempotencyKey: crypto.randomUUID() }, { toast: `จด ${f.name} ${formatBaht(f.amount)} บาท`, undo })}>{f.name} {formatBaht(f.amount)}</button>
+              <Button type="button" variant="secondary" className="px-[15px] text-[15px]" key={f.name + f.amount + f.accountId} disabled={pending} onClick={() => run(addTransaction, { type: "EXPENSE", amount: plain(f.amount), name: f.name, categoryKey: f.categoryKey, accountId: f.accountId, idempotencyKey: crypto.randomUUID() }, { toast: `จด ${f.name} ${formatBaht(f.amount)} บาท`, undo })}>{f.name} {formatBaht(f.amount)}</Button>
             ))}
           </div>
         )}
       </form>
-    </Glass>
+    </Card>
   );
 }

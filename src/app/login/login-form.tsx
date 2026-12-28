@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Field } from "@/components/glass";
+import { ErrorText, Field } from "@/components/glass";
+import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
 const message = (e: { status?: number; code?: string }) =>
@@ -19,8 +20,8 @@ export function LoginForm({ google }: { google: boolean }) {
     if (r.error) { setError(message(r.error)); setBusy(false); } else done?.();
   };
   return (
-    <div className="stack" style={{ width: "min(360px, 100%)", textAlign: "left" }}>
-      <form className="stack" noValidate onSubmit={(e) => {
+    <div className="grid w-[min(360px,100%)] gap-3.5 text-left">
+      <form className="grid gap-3.5" noValidate onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         const email = String(f.get("email")).trim(), password = String(f.get("password"));
@@ -29,10 +30,10 @@ export function LoginForm({ google }: { google: boolean }) {
       }}>
         <Field label="อีเมล" name="email" type="email" autoComplete="username" />
         <Field label="รหัสผ่าน" name="password" type="password" autoComplete="current-password" />
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="pill go" disabled={busy}>เข้าใช้งาน</button>
+        {error && <ErrorText>{error}</ErrorText>}
+        <Button disabled={busy}>เข้าใช้งาน</Button>
       </form>
-      {google && <button className="pill" disabled={busy} onClick={() => attempt(() => authClient.signIn.social({ provider: "google", callbackURL: "/", errorCallbackURL: "/login" }))}>เข้าด้วย Google</button>}
+      {google && <Button variant="secondary" disabled={busy} onClick={() => attempt(() => authClient.signIn.social({ provider: "google", callbackURL: "/", errorCallbackURL: "/login" }))}>เข้าด้วย Google</Button>}
     </div>
   );
 }

@@ -17,6 +17,11 @@ test.afterEach(async () => {
 const available = (page: Page) => page.getByTestId("available");
 const nav = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true }).click();
 
+const pick = async (page: Page, label: string, option: string) => {
+  await page.getByRole("combobox", { name: label }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+};
+
 async function start(page: Page, bank = "20000", card = "3000") {
   await page.goto("/");
   await expect(page).toHaveURL(/welcome/);
@@ -107,10 +112,13 @@ test("จด แก้ ลบ เลิกทำ แล้วตัวเลข�
 
   await page.getByRole("button", { name: "แก้ไข ก๋วยเตี๋ยว" }).click();
   await page.getByRole("dialog").getByLabel("จำนวนเงิน").fill("100");
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  await page.getByRole("dialog").getByRole("button", { name: "วันที่" }).click();
+  await page.locator(`[data-day="${today}"] button, button[data-day="${today}"]`).first().click();
   await page.getByRole("button", { name: "บันทึก", exact: true }).click();
   await expect(available(page)).toHaveText("16,900");
 
-  await page.getByRole("button", { name: "รายรับ" }).click();
+  await page.getByRole("radio", { name: "รายรับ" }).click();
   await page.getByLabel("จำนวนเงิน").fill("1,100");
   await page.getByRole("button", { name: "จดรายรับ" }).click();
   await expect(available(page)).toHaveText("18,000");
@@ -119,7 +127,7 @@ test("จด แก้ ลบ เลิกทำ แล้วตัวเลข�
   await page.getByLabel("ค้นหารายการ").fill("ก๋วยเตี๋ยว");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/q=/);
-  await expect(page.locator(".row")).toHaveCount(1);
+  await expect(page.locator("[data-slot=row]")).toHaveCount(1);
 });
 
 test("บิล กระเป๋า บัญชี และจ่ายบัตร", async ({ page }) => {
@@ -127,7 +135,7 @@ test("บิล กระเป๋า บัญชี และจ่ายบ�
   await nav(page, "บิล");
   await page.getByLabel("ชื่อบิล").fill("ค่าเน็ต");
   await page.getByLabel("ยอดเงิน").fill("600");
-  await page.getByLabel("ครบกำหนดวันที่").selectOption(String(new Date(Date.now() + 7 * 3600_000).getUTCDate())); // วันนี้ตามเวลาไทย จะได้อยู่ในรอบเสมอ
+  await pick(page, "ครบกำหนดวันที่", String(new Date(Date.now() + 7 * 3600_000).getUTCDate())); // วันนี้ตามเวลาไทย จะได้อยู่ในรอบเสมอ
   await page.getByRole("button", { name: "เพิ่มบิล" }).click();
   await expect(page.getByRole("button", { name: "เลิกบิล ค่าเน็ต" })).toBeVisible();
   await page.getByRole("button", { name: "จ่าย ค่าเน็ต แล้ว" }).first().click();
@@ -195,11 +203,21 @@ test("ภาษีคำนวณสดและตั้งค่าได้",
   await page.goto("/settings");
   await page.getByLabel("ชื่อที่ให้เรียก").fill("พี่นัท");
   await page.getByRole("button", { name: "บันทึกชื่อ" }).click();
-  await expect(page.locator(".who")).toContainText("พี่นัท");
-  await page.locator("input[type=file]").setInputFiles("public/icon.png");
-  await expect(page.locator(".bg")).toHaveAttribute("style", /blob:/);
+  await expect(page.getByRole("link", { name: "พี่นัท" })).toContainText("พี่นัท");
+  await page.getByLabel("เลือกรูปพื้นหลังของตัวเอง").setInputFiles("public/icon.png");
+  await expect(page.locator(".scene")).toHaveAttribute("style", /blob:/);
   await page.reload();
-  await expect(page.locator(".bg")).toHaveAttribute("style", /blob:/);
+  await expect(page.locator(".scene")).toHaveAttribute("style", /blob:/);
+
+  const avatar = page.getByRole("main").locator("[data-slot=avatar-image]").last();
+  await page.getByLabel("เลือกรูปโปรไฟล์").setInputFiles("public/icon.png");
+  await expect(page.getByText("เปลี่ยนรูปโปรไฟล์แล้ว")).toBeVisible();
+  await expect(avatar).toBeVisible();
+  expect(await avatar.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(256);
+  await page.getByRole("button", { name: "ลบรูป" }).click();
+  await expect(avatar).toHaveCount(0);
+  await page.getByLabel("เลือกรูปโปรไฟล์").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("ไม่ใช่รูป") });
+  await expect(page.getByText("เปิดรูปนี้ไม่ได้")).toBeVisible();
 
   await page.getByRole("button", { name: "ลบบัญชีและข้อมูลทั้งหมด" }).click();
   await page.getByLabel(/พิมพ์คำว่า ลบ/).fill("ไม่");

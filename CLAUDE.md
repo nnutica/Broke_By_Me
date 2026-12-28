@@ -32,5 +32,7 @@
 - `src/domain/` สูตรเงินและภาษี ไม่แตะ DB
 - `src/server/` ชั้นข้อมูล ทุกฟังก์ชันรับ `userId`
 - `src/app/actions.ts` server action ทั้งหมด ตรวจ session กับ input ที่นี่
-- `src/components/` หน้าจอ สไตล์รวมอยู่ที่ `src/app/globals.css` ไม่ใช้ Tailwind
+- `src/components/ui/` shadcn/ui ที่แต่งเป็นกระจก · `src/components/` หน้าจอ ใช้ Tailwind 4 · สีกับกระจกอยู่ที่ `src/app/globals.css`
+- `src/server/storage.ts` Object Storage ของ Neon ใช้เก็บรูปโปรไฟล์เท่านั้น
+- ใช้ Bun ห้ามสร้าง `package-lock.json`
 - ก่อนเขียนโค้ด Next.js อ่าน `AGENTS.md`

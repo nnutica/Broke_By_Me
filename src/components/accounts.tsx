@@ -2,17 +2,19 @@
 
 import { useState } from "react";
 import { addAccount, closeAccount, editAccount, removeTransaction, syncBalance, transfer } from "@/app/actions";
+import { Button } from "@/components/ui/button";
 import { formatBaht } from "@/domain/money";
 import { ACCOUNT_TYPES, plain } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 import type { AccountView } from "@/server/accounts";
-import { ActionForm, days, Field, Glass, Modal, Money, Select, useAction, useIdempotencyKey } from "./glass";
+import { ActionForm, Card, days, ErrorText, Field, Modal, Money, SelectField, SwitchRow, useAction, useIdempotencyKey } from "./glass";
 
 const options = (accounts: AccountView[]) => accounts.map((a) => ({ value: a.id, label: a.name }));
 
 function SyncForm({ account, onClose }: { account: AccountView; onClose: () => void }) {
   return (
     <ActionForm action={syncBalance} extra={{ id: account.id }} submit="ปรับยอด" cancel={onClose} toast="ปรับยอดแล้ว" undo={(r) => (r.id ? () => removeTransaction({ id: r.id }) : undefined)} onDone={onClose}>
-      <p className="sub">เปิดแอพธนาคาร แล้วกรอกยอดที่เห็น ส่วนต่างจะถูกจดเป็นหนึ่งรายการ</p>
+      <p className="text-sm text-soft">เปิดแอพธนาคาร แล้วกรอกยอดที่เห็น ส่วนต่างจะถูกจดเป็นหนึ่งรายการ</p>
       <Money label={account.type === "CARD" ? "ยอดบัตรที่ยังไม่จ่าย" : "ยอดเงินตอนนี้"} name="actual" defaultValue={plain(Math.abs(account.balance))} />
     </ActionForm>
   );
@@ -23,10 +25,10 @@ export function SyncButton({ accounts }: { accounts: AccountView[] }) {
   const account = accounts.find((a) => a.id === id);
   return (
     <>
-      <button className="pill" onClick={() => setId(accounts[0].id)}>ปรับยอดให้ตรง</button>
+      <Button variant="secondary" onClick={() => setId(accounts[0].id)}>ปรับยอดให้ตรง</Button>
       {account && (
         <Modal title="ปรับยอดให้ตรงกับเงินจริง" onClose={() => setId(null)}>
-          <Select label="บัญชี" value={account.id} onChange={(e) => setId(e.target.value)} options={options(accounts)} />
+          <SelectField label="บัญชี" value={account.id} onChange={setId} options={options(accounts)} />
           <SyncForm key={account.id} account={account} onClose={() => setId(null)} />
         </Modal>
       )}
@@ -39,12 +41,18 @@ function TransferForm({ accounts, card, onClose }: { accounts: AccountView[]; ca
   const sources = accounts.filter((a) => a.type !== "CARD");
   return (
     <ActionForm action={transfer} extra={{ idempotencyKey: key, ...(card ? { toAccountId: card.id } : {}) }} submit={card ? "จ่ายบัตร" : "โอนเงิน"} cancel={onClose} toast={card ? `จ่ายบัตร ${card.name} แล้ว` : "โอนแล้ว"} undo={(r) => (r.id ? () => removeTransaction({ id: r.id }) : undefined)} onDone={onClose}>
-      <Select label="จาก" name="accountId" options={options(sources)} />
-      {!card && <Select label="ไป" name="toAccountId" options={options(accounts)} defaultValue={accounts.find((a) => a.id !== sources[0]?.id)?.id} />}
+      <SelectField label="จาก" name="accountId" options={options(sources)} />
+      {!card && <SelectField label="ไป" name="toAccountId" options={options(accounts)} defaultValue={accounts.find((a) => a.id !== sources[0]?.id)?.id} />}
       <Money label="จำนวนเงิน" name="amount" defaultValue={card && card.balance < 0 ? plain(-card.balance) : ""} />
     </ActionForm>
   );
 }
+
+function CardDays({ statementDay = 5, dueDay = 25 }: { statementDay?: number; dueDay?: number }) {
+  return <div className="grid grid-cols-2 gap-2.5"><SelectField label="ตัดรอบวันที่" name="statementDay" options={days} defaultValue={statementDay} /><SelectField label="จ่ายวันที่" name="dueDay" options={days} defaultValue={dueDay} /></div>;
+}
+
+const Total = ({ value, label }: { value: number; label: string }) => <div><b className="block text-[28px] leading-tight tracking-tight">{formatBaht(value)}</b><span className="text-sm text-soft">{label}</span></div>;
 
 type Open = { kind: "add" | "transfer" } | { kind: "sync" | "edit" | "pay"; id: string };
 
@@ -58,24 +66,27 @@ export function AccountsView({ accounts }: { accounts: AccountView[] }) {
   const sum = (f: (a: AccountView) => boolean) => accounts.filter(f).reduce((s, a) => s + a.balance, 0);
   return (
     <>
-      <Glass className="card sumr">
-        <div><b>{formatBaht(sum((a) => a.type !== "CARD" && a.isSpendable))}</b><span className="sub">เงินที่นับว่าใช้จ่าย</span></div>
-        <div><b>{formatBaht(-sum((a) => a.type === "CARD"))}</b><span className="sub">ค้างบัตรทุกใบ</span></div>
-        <div><b>{formatBaht(sum((a) => a.type !== "CARD" && !a.isSpendable))}</b><span className="sub">แยกไว้ ไม่นับ</span></div>
-        <div className="wrap"><button className="pill" onClick={() => setOpen({ kind: "transfer" })}>โอนระหว่างบัญชี</button><button className="pill go" onClick={() => setOpen({ kind: "add" })}>เพิ่มบัญชีหรือบัตร</button></div>
-      </Glass>
-      <div className="accs">
+      <Card className="flex flex-wrap items-center gap-x-10 gap-y-3.5">
+        <Total value={sum((a) => a.type !== "CARD" && a.isSpendable)} label="เงินที่นับว่าใช้จ่าย" />
+        <Total value={-sum((a) => a.type === "CARD")} label="ค้างบัตรทุกใบ" />
+        <Total value={sum((a) => a.type !== "CARD" && !a.isSpendable)} label="แยกไว้ ไม่นับ" />
+        <div className="flex flex-wrap gap-2 md:ml-auto"><Button variant="secondary" onClick={() => setOpen({ kind: "transfer" })}>โอนระหว่างบัญชี</Button><Button onClick={() => setOpen({ kind: "add" })}>เพิ่มบัญชีหรือบัตร</Button></div>
+      </Card>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-[18px]">
         {accounts.map((a) => (
-          <Glass key={a.id} className={"ac " + (a.type !== "CARD" && !a.isSpendable ? "off" : "")}>
-            <div><h2>{a.name}</h2><span className="sub">{ACCOUNT_TYPES[a.type]}{a.type === "CARD" && ` ตัดรอบวันที่ ${a.statementDay} จ่ายวันที่ ${a.dueDay}`}</span></div>
-            <div><div className="m">{formatBaht(a.type === "CARD" ? -a.balance : a.balance)}</div><span className="sub">{a.type === "CARD" ? "ยอดที่ยังไม่จ่าย" : "ยอดเงิน"}</span></div>
-            {a.type !== "CARD" && <button className="sw" role="switch" aria-checked={a.isSpendable} disabled={pending} onClick={() => run(editAccount, { id: a.id, isSpendable: !a.isSpendable }, { toast: a.isSpendable ? `ไม่นับ ${a.name} แล้ว` : `นับ ${a.name} แล้ว` })}>นับเป็นเงินที่ใช้จ่ายได้</button>}
-            <div className="wrap">
-              {a.type === "CARD" && a.balance < 0 && <button className="pill" onClick={() => setOpen({ kind: "pay", id: a.id })}>จ่ายบัตรใบนี้</button>}
-              <button className="pill" onClick={() => setOpen({ kind: "sync", id: a.id })}>ปรับยอด</button>
-              <button className="pill" onClick={() => setOpen({ kind: "edit", id: a.id })}>แก้ไข</button>
+          <Card key={a.id} className="flex min-h-[214px] flex-col gap-3.5">
+            <div><h2>{a.name}</h2><span className="text-sm text-soft">{ACCOUNT_TYPES[a.type]}{a.type === "CARD" && ` ตัดรอบวันที่ ${a.statementDay} จ่ายวันที่ ${a.dueDay}`}</span></div>
+            <div>
+              <div className={cn("text-[38px] leading-tight font-semibold tracking-tight", a.type !== "CARD" && !a.isSpendable && "text-soft")}>{formatBaht(a.type === "CARD" ? -a.balance : a.balance)}</div>
+              <span className="text-sm text-soft">{a.type === "CARD" ? "ยอดที่ยังไม่จ่าย" : "ยอดเงิน"}</span>
             </div>
-          </Glass>
+            {a.type !== "CARD" && <SwitchRow checked={a.isSpendable} disabled={pending} onCheckedChange={(on) => run(editAccount, { id: a.id, isSpendable: on }, { toast: on ? `นับ ${a.name} แล้ว` : `ไม่นับ ${a.name} แล้ว` })}>นับเป็นเงินที่ใช้จ่ายได้</SwitchRow>}
+            <div className="mt-auto flex flex-wrap gap-2">
+              {a.type === "CARD" && a.balance < 0 && <Button variant="secondary" onClick={() => setOpen({ kind: "pay", id: a.id })}>จ่ายบัตรใบนี้</Button>}
+              <Button variant="secondary" onClick={() => setOpen({ kind: "sync", id: a.id })}>ปรับยอด</Button>
+              <Button variant="secondary" onClick={() => setOpen({ kind: "edit", id: a.id })}>แก้ไข</Button>
+            </div>
+          </Card>
         ))}
       </div>
       {open?.kind === "transfer" && <Modal title="โอนระหว่างบัญชี" onClose={close}><TransferForm accounts={accounts} onClose={close} /></Modal>}
@@ -84,10 +95,10 @@ export function AccountsView({ accounts }: { accounts: AccountView[] }) {
       {open?.kind === "add" && (
         <Modal title="เพิ่มบัญชีหรือบัตร" onClose={close}>
           <ActionForm action={addAccount} submit="เพิ่มบัญชี" cancel={close} toast="เพิ่มแล้ว" onDone={close}>
-            <Select label="ประเภท" name="type" value={newType} onChange={(e) => setNewType(e.target.value)} options={Object.entries(ACCOUNT_TYPES).map(([value, label]) => ({ value, label }))} />
+            <SelectField label="ประเภท" name="type" value={newType} onChange={setNewType} options={Object.entries(ACCOUNT_TYPES).map(([value, label]) => ({ value, label }))} />
             <Field label="ชื่อเล่น ไม่ต้องใส่เลขบัญชี" name="name" maxLength={40} />
             <Money label={newType === "CARD" ? "ยอดที่ยังไม่จ่าย" : "ยอดเงินตอนนี้"} name="opening" placeholder="0" />
-            {newType === "CARD" && <div className="two"><Select label="ตัดรอบวันที่" name="statementDay" options={days} defaultValue={5} /><Select label="จ่ายวันที่" name="dueDay" options={days} defaultValue={25} /></div>}
+            {newType === "CARD" && <CardDays />}
           </ActionForm>
         </Modal>
       )}
@@ -95,10 +106,10 @@ export function AccountsView({ accounts }: { accounts: AccountView[] }) {
         <Modal title="แก้ไขบัญชี" onClose={close}>
           <ActionForm action={editAccount} extra={{ id: picked.id }} submit="บันทึก" cancel={close} toast="บันทึกแล้ว" onDone={close}>
             <Field label="ชื่อเล่นบัญชี" name="name" defaultValue={picked.name} maxLength={40} />
-            {picked.type === "CARD" && <div className="two"><Select label="ตัดรอบวันที่" name="statementDay" options={days} defaultValue={picked.statementDay ?? 5} /><Select label="จ่ายวันที่" name="dueDay" options={days} defaultValue={picked.dueDay ?? 25} /></div>}
+            {picked.type === "CARD" && <CardDays statementDay={picked.statementDay ?? undefined} dueDay={picked.dueDay ?? undefined} />}
           </ActionForm>
-          {closeError && <p className="error" role="alert">{closeError}</p>}
-          <button className="pill danger" disabled={pending} onClick={() => run(closeAccount, { id: picked.id }, { toast: `ปิด ${picked.name} แล้ว`, onDone: close, onError: setCloseError })}>ปิดบัญชีนี้</button>
+          {closeError && <ErrorText>{closeError}</ErrorText>}
+          <Button variant="destructive" disabled={pending} onClick={() => run(closeAccount, { id: picked.id }, { toast: `ปิด ${picked.name} แล้ว`, onDone: close, onError: setCloseError })}>ปิดบัญชีนี้</Button>
         </Modal>
       )}
     </>

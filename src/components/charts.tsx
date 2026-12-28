@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { addDays, thaiDay } from "@/domain/cycle";
 import type { Forecast } from "@/domain/forecast";
 import { formatBaht } from "@/domain/money";
-import { Glass } from "./glass";
+import { Card, Segments } from "./glass";
+import { CardHead, Dot } from "./layout";
 
 const baht = (s: number) => formatBaht(Math.round(s / 100) * 100);
 
@@ -51,15 +52,11 @@ export function FlowCard(p: { start: string; today: string; daysLeft: number; pe
   const tipY = tip ? Math.max(0, tip.y - 42) : 0;
 
   return (
-    <Glass className="card flow">
-      <div className="head">
-        <h2>{title}</h2>
-        <div className="seg">
-          <button className="pill" aria-pressed={mode === "line"} onClick={() => setMode("line")}>เงินคงเหลือ</button>
-          <button className="pill" aria-pressed={mode === "bar"} onClick={() => setMode("bar")}>รายวัน</button>
-        </div>
-      </div>
-      <svg ref={ref} className="chart" role="img" aria-label={title} onPointerLeave={() => setHover(null)} onPointerMove={(e) => {
+    <Card className="col-span-full flex flex-col gap-2.5 md:col-span-7">
+      <CardHead title={title}>
+        <Segments label="มุมมองกราฟ" value={mode} onChange={setMode} options={[{ value: "line", label: "เงินคงเหลือ" }, { value: "bar", label: "รายวัน" }]} />
+      </CardHead>
+      <svg ref={ref} className="block h-[210px] w-full flex-1 touch-pan-y fill-white/80 text-[13px]" role="img" aria-label={title} onPointerLeave={() => setHover(null)} onPointerMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         const i = ((e.clientX - r.left - L) / inner) * total;
         setHover(Math.max(0, Math.min(total, mode === "bar" ? Math.floor(i) : Math.round(i))));
@@ -89,11 +86,11 @@ export function FlowCard(p: { start: string; today: string; daysLeft: number; pe
           <>
             {mode === "line" && <><path d={`M${tip.x} ${T}V${H - bottom}`} stroke="rgba(255,255,255,.35)" /><circle cx={tip.x} cy={tip.y} r="5" fill="#fff" /></>}
             <rect x={tipX} y={tipY} width={tipW} height="29" rx="14.5" fill="#fff" />
-            <text className="tip" x={tipX + tipW / 2} y={tipY + 19.5} textAnchor="middle">{tip.text}</text>
+            <text className="fill-[#11131c] font-semibold" x={tipX + tipW / 2} y={tipY + 19.5} textAnchor="middle">{tip.text}</text>
           </>
         )}
       </svg>
-    </Glass>
+    </Card>
   );
 }
 
@@ -102,15 +99,15 @@ export function CategoryRing({ data }: { data: { key: string; name: string; colo
   const round = 2 * Math.PI * 46;
   const starts = data.map((_, i) => data.slice(0, i).reduce((s, c) => s + (c.amount / sum) * round, 0));
   return (
-    <Glass className="card ring">
+    <Card className="col-span-full flex flex-col gap-3.5 md:col-span-5 xl:col-span-3">
       <h2>รอบนี้หมดไปกับ</h2>
-      <svg viewBox="0 0 120 120" role="img" aria-label="สัดส่วนรายจ่ายตามหมวด">
+      <svg viewBox="0 0 120 120" className="m-auto w-full max-w-[190px]" role="img" aria-label="สัดส่วนรายจ่ายตามหมวด">
         {!sum && <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="15" />}
         {data.map((c, i) => <circle key={c.key} cx="60" cy="60" r="46" fill="none" stroke={c.color} strokeWidth="15" strokeDasharray={`${Math.max(1, (c.amount / sum) * round - (data.length > 1 ? 2.5 : 0))} ${round}`} strokeDashoffset={-starts[i]} transform="rotate(-90 60 60)" />)}
         {sum > 0 && <><text x="60" y="59" textAnchor="middle" fill="#fff" fontSize={sum >= 10_000_000 ? 14 : 19} fontWeight="600">{baht(sum)}</text><text x="60" y="74" textAnchor="middle" fill="rgba(255,255,255,.8)" fontSize="10">บาท</text></>}
       </svg>
-      {sum ? <div className="leg">{data.map((c) => <Link key={c.key} href={`/transactions?category=${c.key}`}><i className="dot" style={{ background: c.color }} />{c.name}<b>{Math.round((c.amount / sum) * 100)}%</b></Link>)}</div>
-        : <p className="sub">จดรายการแรกแล้วจะเห็นสัดส่วนตรงนี้</p>}
-    </Glass>
+      {sum ? <div>{data.map((c) => <Link key={c.key} href={`/transactions?category=${c.key}`} className="-mx-1.5 flex min-h-[34px] items-center gap-2 rounded-[10px] px-1.5 text-[15px] hover:bg-accent"><Dot color={c.color} />{c.name}<b className="ml-auto">{Math.round((c.amount / sum) * 100)}%</b></Link>)}</div>
+        : <p className="text-sm text-soft">จดรายการแรกแล้วจะเห็นสัดส่วนตรงนี้</p>}
+    </Card>
   );
 }

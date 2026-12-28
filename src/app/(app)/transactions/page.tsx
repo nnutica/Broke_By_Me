@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
-import { Glass } from "@/components/glass";
+import { Card, SelectField } from "@/components/glass";
 import { PageTop } from "@/components/page-top";
 import { TransactionList } from "@/components/transactions";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { CATEGORIES } from "@/domain/categories";
 import { todayBangkok } from "@/domain/cycle";
+import { cn } from "@/lib/utils";
 import { listAccounts } from "@/server/accounts";
 import { requireProfile } from "@/server/session";
 import { listTransactions } from "@/server/transactions";
@@ -18,7 +21,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const { userId } = await requireProfile();
   const params = await searchParams;
   const one = (k: string) => (typeof params[k] === "string" ? params[k].slice(0, 80) : "");
-  const q = one("q"), category = one("category"), account = one("account");
+  const q = one("q"), category = one("category"), account = one("account") === "all" ? "" : one("account");
   const take = Math.min(1000, Math.max(50, Number(one("show")) || 50));
   const [{ items, nextCursor }, accounts] = await Promise.all([listTransactions(userId, { q, categoryKey: category, accountId: account, take }), listAccounts(userId)]);
   const link = (patch: Record<string, string>) => {
@@ -28,17 +31,17 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   return (
     <>
       <PageTop title="รายการ" />
-      <Glass className="card stack">
-        <Form action="/transactions" className="wrap">
+      <Card className="grid gap-3.5">
+        <Form action="/transactions" className="flex flex-wrap gap-2">
           {category && <input type="hidden" name="category" value={category} />}
-          <input key={"q-" + q} className="field" style={{ flex: "1 1 220px", width: "auto" }} name="q" defaultValue={q} placeholder="ค้นหารายการ" aria-label="ค้นหารายการ" autoComplete="off" />
-          <select key={"account-" + account} className="field" style={{ flex: "0 1 200px", width: "auto" }} name="account" defaultValue={account} aria-label="บัญชี"><option value="">ทุกบัญชี</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-          <button className="pill">ค้นหา</button>
+          <Input key={"q-" + q} className="w-auto flex-[1_1_220px]" name="q" defaultValue={q} placeholder="ค้นหารายการ" aria-label="ค้นหารายการ" autoComplete="off" />
+          <SelectField key={"account-" + account} name="account" aria-label="บัญชี" defaultValue={account || "all"} options={[{ value: "all", label: "ทุกบัญชี" }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} className="w-auto flex-[0_1_200px]" />
+          <Button variant="secondary">ค้นหา</Button>
         </Form>
-        <div className="wrap">{FILTERS.map((c) => <Link key={c.key} className="pill" href={link({ category: c.key })} aria-current={category === c.key ? "true" : undefined}>{c.name}</Link>)}</div>
+        <div className="flex flex-wrap gap-2">{FILTERS.map((c) => <Link key={c.key} className={cn(buttonVariants({ variant: "secondary" }), "px-[15px] text-[15px]", category === c.key && "bg-white/90 font-semibold text-[#11131c] hover:bg-white")} href={link({ category: c.key })} aria-current={category === c.key ? "true" : undefined}>{c.name}</Link>)}</div>
         <div><TransactionList items={items} accounts={accounts} today={todayBangkok()} empty="ไม่เจอรายการ ลองเปลี่ยนคำค้นหรือหมวด" /></div>
-        {nextCursor && <Link className="pill" scroll={false} href={link({ show: String(take + 50) })}>ดูเพิ่ม</Link>}
-      </Glass>
+        {nextCursor && <Link className={buttonVariants({ variant: "secondary" })} scroll={false} href={link({ show: String(take + 50) })}>ดูเพิ่ม</Link>}
+      </Card>
     </>
   );
 }

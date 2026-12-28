@@ -9,7 +9,7 @@ const store = globalThis as unknown as { prisma?: PrismaClient };
 
 function connect(): PrismaClient {
   const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("ยังไม่ได้ตั้ง DATABASE_URL ดู docs/SETUP.md ข้อ 1");
+  if (!url) throw new Error("ยังไม่ได้ตั้ง DATABASE_URL ใน .env");
   // Neon ใช้ driver ของ Neon ส่วน Postgres ในเครื่อง (ใช้ตอนรัน test) ใช้ driver ปกติ
   const neon = new URL(url).hostname.endsWith(".neon.tech");
   return new PrismaClient({ adapter: neon ? new PrismaNeon({ connectionString: url }) : new PrismaPg({ connectionString: url }) });

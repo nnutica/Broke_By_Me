@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { removeAvatarFile } from "./avatar";
 import { fromDate, num } from "./convert";
 
 const TYPE = { EXPENSE: "รายจ่าย", INCOME: "รายรับ", REFUND: "คืนเงิน", TRANSFER: "โอน", ADJUSTMENT: "ปรับยอด" } as const;
@@ -13,7 +14,9 @@ export async function exportCsv(userId: string): Promise<string> {
   return "\uFEFF" + [["วันที่", "ประเภท", "ชื่อ", "หมวด", "จากบัญชี", "เข้าบัญชี", "จำนวนเงิน", "สกุลเงินเดิม"].map(cell).join(","), ...lines].join("\r\n");
 }
 
-/** ลบทุกอย่างของผู้ใช้ ตารางอื่นลบตามด้วย cascade */
+/** ลบทุกอย่างของผู้ใช้ ตารางอื่นลบตามด้วย cascade รวมรูปโปรไฟล์ */
 export async function deleteUser(userId: string) {
+  const profile = await db.profile.findUnique({ where: { userId }, select: { avatarId: true } });
   await db.user.delete({ where: { id: userId } });
+  if (profile?.avatarId) await removeAvatarFile(profile.avatarId);
 }

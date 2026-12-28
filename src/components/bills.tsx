@@ -1,19 +1,22 @@
 "use client";
 
+import { Check, Pencil } from "lucide-react";
 import { useState } from "react";
 import { payBill, unpayBill } from "@/app/actions";
+import { Button } from "@/components/ui/button";
 import { thaiDay } from "@/domain/cycle";
 import { formatBaht } from "@/domain/money";
 import { plain } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 import type { DueBill } from "@/server/bills";
-import { ActionForm, Modal, Money, Select, useAction } from "./glass";
-import { Icon } from "./icons";
+import { ActionForm, Modal, Money, SelectField, useAction } from "./glass";
+import { Empty, Row, RowText } from "./layout";
 import type { AccountOption } from "./transactions";
 
 export function DueBills({ bills, today, accounts, empty }: { bills: DueBill[]; today: string; accounts: AccountOption[]; empty: string }) {
   const [run, pending] = useAction();
   const [exact, setExact] = useState<DueBill | null>(null);
-  if (!bills.length) return <p className="sub" style={{ padding: "14px 0" }}>{empty}</p>;
+  if (!bills.length) return <Empty>{empty}</Empty>;
   const toggle = (b: DueBill) => {
     const which = { billId: b.billId, dueDate: b.dueDate };
     if (b.paid) run(unpayBill, which, { toast: `ยกเลิกการจ่าย ${b.name}` });
@@ -23,21 +26,20 @@ export function DueBills({ bills, today, accounts, empty }: { bills: DueBill[]; 
   return (
     <>
       {bills.map((b) => (
-        <div className={"row " + (b.paid ? "paid" : "")} key={b.billId + b.dueDate}>
-          <button className="tick" aria-pressed={b.paid} disabled={pending} aria-label={`จ่าย ${b.name} แล้ว`} onClick={() => toggle(b)}><Icon name="ok" /></button>
-          <div className="n">
-            <span>{b.name}</span>
-            <small>{!b.paid && b.dueDate < today ? <em className="error" style={{ fontStyle: "normal" }}>เลยกำหนด {thaiDay(b.dueDate)}</em> : thaiDay(b.dueDate)}, {b.accountLabel}{b.reserved > 0 && `, เก็บไว้แล้ว ${formatBaht(b.reserved)}`}</small>
-          </div>
+        <Row key={b.billId + b.dueDate}>
+          <button aria-pressed={b.paid} disabled={pending} aria-label={`จ่าย ${b.name} แล้ว`} onClick={() => toggle(b)} className={cn("grid size-11 flex-none cursor-pointer place-items-center rounded-full", b.paid ? "bg-lime text-ink" : "bg-black/25 text-transparent inset-ring-[1.5px] inset-ring-white/55 hover:text-white/60")}><Check className="size-5" /></button>
+          <RowText title={<span className={cn(b.paid && "line-through opacity-75")}>{b.name}</span>}>
+            {!b.paid && b.dueDate < today ? <span className="text-destructive">เลยกำหนด {thaiDay(b.dueDate)}</span> : thaiDay(b.dueDate)}, {b.accountLabel}{b.reserved > 0 && `, เก็บไว้แล้ว ${formatBaht(b.reserved)}`}
+          </RowText>
           <b>{formatBaht(b.amount)}</b>
-          {!b.paid && <button className="x" aria-label={`จ่าย ${b.name} ด้วยยอดอื่น`} onClick={() => setExact(b)}><Icon name="edit" /></button>}
-        </div>
+          {!b.paid && <Button variant="ghost" size="icon" className="-mr-2.5" aria-label={`จ่าย ${b.name} ด้วยยอดอื่น`} onClick={() => setExact(b)}><Pencil className="size-[18px]" /></Button>}
+        </Row>
       ))}
       {exact && (
         <Modal title={"จ่าย " + exact.name} onClose={() => setExact(null)}>
           <ActionForm action={payBill} extra={{ billId: exact.billId, dueDate: exact.dueDate }} submit="จ่ายแล้ว" cancel={() => setExact(null)} toast={`จ่าย ${exact.name} แล้ว`} onDone={() => setExact(null)}>
             <Money label={exact.original ? `ยอดบาทที่ถูกตัดจริง (${exact.original})` : "ยอดที่จ่ายจริง"} name="amount" defaultValue={plain(exact.amount)} />
-            <Select label="จ่ายด้วย" name="accountId" defaultValue={exact.accountId} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
+            <SelectField label="จ่ายด้วย" name="accountId" defaultValue={exact.accountId} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
           </ActionForm>
         </Modal>
       )}

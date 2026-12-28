@@ -7,9 +7,11 @@ import { isAPIError } from "better-auth/api";
 import { z } from "zod";
 import { isLocalDate } from "@/domain/cycle";
 import { parseBaht, parseBahtOrZero } from "@/domain/money";
+import { BACKGROUND_KEYS } from "@/lib/backgrounds";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/labels";
 import type { Result } from "@/lib/result";
 import { getAuth } from "@/server/auth";
+import { removeAvatar as dropAvatar, saveAvatar as storeAvatar } from "@/server/avatar";
 import * as accounts from "@/server/accounts";
 import * as bills from "@/server/bills";
 import * as cycles from "@/server/cycles";
@@ -218,7 +220,13 @@ export async function importSalary(raw: unknown) {
 
 // ---------- ตั้งค่า
 export async function updateProfile(raw: unknown) {
-  return act(z.object({ displayName: name.optional(), background: z.enum(["city", "own"]).optional(), glassTint: z.number().int().min(15).max(90).optional(), reduceEffects: z.boolean().optional() }), raw, (u, v) => cycles.updateProfile(u, v));
+  return act(z.object({ displayName: name.optional(), background: z.enum(BACKGROUND_KEYS).optional(), glassTint: z.number().int().min(15).max(90).optional(), reduceEffects: z.boolean().optional() }), raw, (u, v) => cycles.updateProfile(u, v));
+}
+export async function saveAvatar(form: FormData) {
+  return act(z.object({ file: z.instanceof(File, { message: "เลือกรูปก่อน" }).refine((f) => f.size <= 500_000, "รูปใหญ่เกินไป") }), { file: form.get("file") }, async (u, v) => storeAvatar(u, new Uint8Array(await v.file.arrayBuffer())));
+}
+export async function removeAvatar() {
+  return act(z.object({}), {}, (u) => dropAvatar(u));
 }
 export async function deleteMyAccount(raw: unknown) {
   const r = await act(z.object({ confirm: z.literal("ลบ", "พิมพ์คำว่า ลบ เพื่อยืนยัน") }), raw, (u) => deleteUser(u));

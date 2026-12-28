@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Glass } from "@/components/glass";
+import { Card } from "@/components/glass";
+import { CardHead, Row, RowText, Rows } from "@/components/layout";
 import { PageTop } from "@/components/page-top";
 import { DangerCard, LookCard, PayDayCard, ProfileCard, SalaryCard, SignInCard } from "@/components/settings-view";
+import { buttonVariants } from "@/components/ui/button";
 import { formatBaht } from "@/domain/money";
 import { todayBangkok } from "@/domain/cycle";
 import { ACCOUNT_TYPES } from "@/lib/labels";
@@ -11,6 +13,7 @@ import { googleReady } from "@/server/auth";
 import { listSalaries } from "@/server/cycles";
 import { signInMethods } from "@/server/join";
 import { getUser, requireProfile } from "@/server/session";
+import { storageReady } from "@/server/storage";
 
 export const metadata: Metadata = { title: "ตั้งค่า" };
 
@@ -20,16 +23,16 @@ export default async function SettingsPage() {
   return (
     <>
       <PageTop title="ตั้งค่า" />
-      <div className="cols">
-        <ProfileCard name={p.displayName} email={user!.email} />
+      <div className="gap-[18px] min-[801px]:columns-2 [&>*]:mb-[18px] [&>*]:break-inside-avoid">
+        <ProfileCard name={p.displayName} email={user!.email} avatarId={p.avatarId} canUpload={storageReady()} />
         <SignInCard email={user!.email} {...methods} googleReady={googleReady()} />
         <PayDayCard payDay={p.payDay} />
         <SalaryCard salaries={salaries} today={todayBangkok()} />
-        <Glass className="card">
-          <div className="head"><h2>บัญชีและบัตร</h2><Link className="pill" href="/accounts">จัดการ</Link></div>
-          <div>{accounts.map((a) => <div className="row" key={a.id}><div className="n"><span>{a.name}</span><small>{ACCOUNT_TYPES[a.type]}{a.type !== "CARD" && !a.isSpendable && ", ไม่นับว่าใช้ได้"}</small></div><b>{formatBaht(a.type === "CARD" ? -a.balance : a.balance)}</b></div>)}</div>
-        </Glass>
-        <LookCard background={p.background === "own" ? "own" : "city"} tint={p.glassTint} reduceEffects={p.reduceEffects} />
+        <Card>
+          <CardHead title="บัญชีและบัตร"><Link className={buttonVariants({ variant: "secondary" })} href="/accounts">จัดการ</Link></CardHead>
+          <Rows>{accounts.map((a) => <Row key={a.id}><RowText title={a.name}>{ACCOUNT_TYPES[a.type]}{a.type !== "CARD" && !a.isSpendable && ", ไม่นับว่าใช้ได้"}</RowText><b>{formatBaht(a.type === "CARD" ? -a.balance : a.balance)}</b></Row>)}</Rows>
+        </Card>
+        <LookCard background={p.background} tint={p.glassTint} reduceEffects={p.reduceEffects} />
         <DangerCard />
       </div>
     </>

@@ -10,7 +10,7 @@ import { clearAttempts, countAttempt } from "./throttle";
 
 const need = (name: string) => {
   const v = process.env[name];
-  if (!v) throw new Error(`ยังไม่ได้ตั้ง ${name} ดู docs/SETUP.md`);
+  if (!v) throw new Error(`ยังไม่ได้ตั้ง ${name} ใน .env`);
   return v;
 };
 
