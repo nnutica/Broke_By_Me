@@ -1,0 +1,23 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+src/generated/
+backups/
+bbm-tmp/
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+.DS_Store
+
+# ความลับ ห้ามขึ้น Git
+.env
+.env.*
+!.env.example
+
+# เก็บไว้ในเครื่องเท่านั้น
+/design/
+/docs/

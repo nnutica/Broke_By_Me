@@ -1,0 +1,52 @@
+{
+  "name": "broke-by-me",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "vercel-build": "prisma migrate deploy && next build",
+    "start": "next start",
+    "postinstall": "prisma generate",
+    "lint": "eslint",
+    "check": "tsc --noEmit && eslint && vitest run",
+    "test": "vitest run",
+    "test:db": "cross-env DB_TESTS=1 vitest run",
+    "test:e2e": "next build && playwright test",
+    "migrate": "prisma migrate deploy",
+    "invite": "tsx --conditions=react-server scripts/invite.ts",
+    "backup": "tsx --conditions=react-server scripts/backup.ts",
+    "restore": "tsx --conditions=react-server scripts/restore.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/anuphan": "^6.0.1",
+    "@prisma/adapter-neon": "7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "better-auth": "^1.7.32",
+    "dotenv": "^18.0.10",
+    "next": "16.5.3",
+    "pg": "^8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "cross-env": "^10.1.0",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "prisma": "7.10.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

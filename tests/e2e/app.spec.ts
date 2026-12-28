@@ -1,0 +1,212 @@
+import { expect, test, type Page } from "@playwright/test";
+import { deleteUser, joinToken, signIn, sql } from "./session";
+
+let userId = "";
+const errors: string[] = [];
+test.beforeEach(async ({ context, page }) => {
+  errors.length = 0;
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  userId = await signIn(context);
+});
+test.afterEach(async () => {
+  await deleteUser(userId);
+  expect(errors).toEqual([]);
+});
+
+const available = (page: Page) => page.getByTestId("available");
+const nav = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true }).click();
+
+async function start(page: Page, bank = "20000", card = "3000") {
+  await page.goto("/");
+  await expect(page).toHaveURL(/welcome/);
+  await page.getByLabel("ให้เรียกว่าอะไร").fill("นัท");
+  await page.getByLabel("เงินเดือนก่อนหัก").fill("30000");
+  await page.getByLabel("ยอดเงิน", { exact: true }).fill(bank);
+  await page.getByLabel("ยอดค้าง").fill(card);
+  await page.getByRole("button", { name: "เริ่มใช้งาน" }).click();
+  await expect(available(page)).toBeVisible();
+}
+
+test("ไม่มี session ถูกพาไป login และ API ไม่ให้ข้อมูล", async ({ context, page, request }) => {
+  await context.clearCookies();
+  for (const path of ["/", "/transactions", "/tax", "/settings", "/welcome"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/login/);
+  }
+  const res = await request.get("/api/export", { maxRedirects: 0 });
+  expect([302, 303, 307]).toContain(res.status());
+  await page.goto("/login?error=unable_to_create_user");
+  await expect(page.getByText("อีเมลนี้ยังไม่ได้รับเชิญ")).toBeVisible();
+});
+
+test("ตั้งรหัสจากลิงก์ เข้าด้วยรหัส เปลี่ยนรหัส และออกจากระบบ", async ({ context, page }) => {
+  await context.clearCookies();
+  const { email, token } = await joinToken();
+  try {
+    await page.goto("/join?token=ไม่มีจริง");
+    await expect(page.getByText("ลิงก์นี้ใช้ไม่ได้แล้ว")).toBeVisible();
+    await page.goto(`/join?token=${token}`);
+    await expect(page.getByLabel("อีเมล")).toHaveValue(email);
+    await page.getByLabel(/^รหัสผ่าน/).fill("สั้น");
+    await page.getByRole("button", { name: "ตั้งรหัสผ่านและเข้าใช้งาน" }).click();
+    await expect(page.locator("form").getByRole("alert")).toContainText("อย่างน้อย 10");
+    await page.getByLabel(/^รหัสผ่าน/).fill("wallet-cry-2569");
+    await page.getByRole("button", { name: "ตั้งรหัสผ่านและเข้าใช้งาน" }).click();
+    await expect(page).toHaveURL(/welcome/);
+    await start(page);
+    await sql(`insert into "Session" (id, token, "userId", "expiresAt", "updatedAt") select 'other-' || id, 'other-' || id, id, now() + interval '1 day', now() from "User" where email = $1`, [email]); // เครื่องอื่น
+
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "เปลี่ยน", exact: true }).click();
+    await page.getByLabel("รหัสผ่านปัจจุบัน").fill("wrong-password");
+    await page.getByLabel(/^รหัสผ่านใหม่/).fill("wallet-cry-2570");
+    await page.getByRole("button", { name: "บันทึกรหัสผ่าน" }).click();
+    await expect(page.getByText("รหัสผ่านปัจจุบันไม่ถูกต้อง")).toBeVisible();
+    await page.getByLabel("รหัสผ่านปัจจุบัน").fill("wallet-cry-2569");
+    await page.getByRole("button", { name: "บันทึกรหัสผ่าน" }).click();
+    await expect(page.getByText("บันทึกรหัสผ่านแล้ว")).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(/settings/); // เครื่องนี้ยังอยู่ในระบบ
+    expect(await sql(`select 1 from "Session" s join "User" u on u.id = s."userId" where u.email = $1`, [email])).toHaveLength(1);
+    await page.getByRole("button", { name: "ออกจากระบบ" }).click();
+    await expect(page).toHaveURL(/login/);
+
+    await page.getByLabel("อีเมล").fill(email);
+    await page.getByLabel("รหัสผ่าน").fill("wallet-cry-2569");
+    await page.getByRole("button", { name: "เข้าใช้งาน" }).click();
+    await expect(page.getByText("อีเมลหรือรหัสผ่านไม่ถูกต้อง")).toBeVisible();
+    await page.getByLabel("รหัสผ่าน").fill("wallet-cry-2570");
+    await page.getByRole("button", { name: "เข้าใช้งาน" }).click();
+    await expect(available(page)).toHaveText("17,000");
+    errors.splice(0, errors.length, ...errors.filter((e) => !e.includes("401"))); // 401 จากรหัสผิดที่ตั้งใจลอง
+  } finally {
+    await sql(`delete from "User" where email = $1`, [email]);
+    await sql(`delete from "Invite" where email = $1`, [email]);
+  }
+});
+
+test("จด แก้ ลบ เลิกทำ แล้วตัวเลขตรงทุกครั้ง", async ({ page }) => {
+  await start(page);
+  await expect(available(page)).toHaveText("17,000");
+
+  await page.getByLabel("จำนวนเงิน").fill("120.50");
+  await page.getByLabel("ชื่อรายการ").fill("ก๋วยเตี๋ยว");
+  await page.keyboard.press("Enter");
+  await expect(available(page)).toHaveText("16,879.50");
+  await expect(page.getByLabel("จำนวนเงิน")).toHaveValue("");
+  await expect(page.getByLabel("จำนวนเงิน")).toBeFocused();
+
+  await page.getByRole("button", { name: "จดรายจ่าย" }).click();
+  await expect(page.getByText("ใส่ยอดเงินก่อน")).toBeVisible();
+
+  await page.getByRole("button", { name: "ลบ ก๋วยเตี๋ยว" }).click();
+  await expect(available(page)).toHaveText("17,000");
+  await page.getByRole("button", { name: "เลิกทำ" }).click();
+  await expect(available(page)).toHaveText("16,879.50");
+
+  await page.getByRole("button", { name: "แก้ไข ก๋วยเตี๋ยว" }).click();
+  await page.getByRole("dialog").getByLabel("จำนวนเงิน").fill("100");
+  await page.getByRole("button", { name: "บันทึก", exact: true }).click();
+  await expect(available(page)).toHaveText("16,900");
+
+  await page.getByRole("button", { name: "รายรับ" }).click();
+  await page.getByLabel("จำนวนเงิน").fill("1,100");
+  await page.getByRole("button", { name: "จดรายรับ" }).click();
+  await expect(available(page)).toHaveText("18,000");
+
+  await nav(page, "รายการ");
+  await page.getByLabel("ค้นหารายการ").fill("ก๋วยเตี๋ยว");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/q=/);
+  await expect(page.locator(".row")).toHaveCount(1);
+});
+
+test("บิล กระเป๋า บัญชี และจ่ายบัตร", async ({ page }) => {
+  await start(page);
+  await nav(page, "บิล");
+  await page.getByLabel("ชื่อบิล").fill("ค่าเน็ต");
+  await page.getByLabel("ยอดเงิน").fill("600");
+  await page.getByLabel("ครบกำหนดวันที่").selectOption(String(new Date(Date.now() + 7 * 3600_000).getUTCDate())); // วันนี้ตามเวลาไทย จะได้อยู่ในรอบเสมอ
+  await page.getByRole("button", { name: "เพิ่มบิล" }).click();
+  await expect(page.getByRole("button", { name: "เลิกบิล ค่าเน็ต" })).toBeVisible();
+  await page.getByRole("button", { name: "จ่าย ค่าเน็ต แล้ว" }).first().click();
+  await expect(page.getByRole("button", { name: "จ่าย ค่าเน็ต แล้ว" }).first()).toHaveAttribute("aria-pressed", "true");
+  await nav(page, "หน้าแรก");
+  await expect(available(page)).toHaveText("16,400");
+
+  await nav(page, "กระเป๋า");
+  await page.getByRole("button", { name: "สร้างกระเป๋าใหม่" }).click();
+  await page.getByLabel("ชื่อกระเป๋า").fill("เที่ยว");
+  await page.getByLabel("เป้าหมาย (บาท)").fill("12000");
+  await page.getByLabel("ตั้งใจเก็บรอบละ").fill("2000");
+  await page.getByRole("button", { name: "สร้างกระเป๋า", exact: true }).click();
+  await page.getByRole("button", { name: "เก็บเพิ่ม" }).click();
+  await page.getByLabel("จะเก็บเท่าไหร่").fill("500");
+  await page.getByRole("button", { name: "เก็บเงิน" }).click();
+  await expect(page.getByText("รอบนี้ตั้งใจเก็บอีก 1,500")).toBeVisible();
+  await nav(page, "หน้าแรก");
+  await expect(available(page)).toHaveText("14,400");
+
+  await nav(page, "บัญชี");
+  await page.getByRole("button", { name: "จ่ายบัตรใบนี้" }).click();
+  await page.getByRole("button", { name: "จ่ายบัตร", exact: true }).click();
+  await expect(page.getByRole("button", { name: "จ่ายบัตรใบนี้" })).toHaveCount(0);
+  await nav(page, "หน้าแรก");
+  await expect(available(page)).toHaveText("14,400"); // จ่ายบัตรไม่ใช่รายจ่ายใหม่
+  await page.getByRole("button", { name: "ปรับยอดให้ตรง" }).click();
+  await page.getByLabel("ยอดเงินตอนนี้").fill("16000");
+  await page.getByRole("button", { name: "ปรับยอด", exact: true }).click();
+  await expect(available(page)).toHaveText("14,000");
+});
+
+test("เงินหมดเปลี่ยนทั้งจอ และเงินเดือนเข้าเริ่มรอบใหม่", async ({ page }) => {
+  await start(page, "1000", "");
+  await page.getByLabel("จำนวนเงิน").fill("1500");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("ใช้เกินไปแล้ว")).toBeVisible();
+  await expect(page.locator("body")).toHaveClass(/broke/);
+  await sql(`update "PayCycle" set "nextPayDate" = (now() at time zone 'Asia/Bangkok')::date, "startDate" = (now() at time zone 'Asia/Bangkok')::date - 30 where "userId" = $1`, [userId]);
+  await page.reload();
+  await expect(page.getByText("เงินเดือนเข้าแล้วหรือยัง")).toBeVisible();
+  await expect(page.getByLabel("ยอดที่เข้าจริง")).toHaveValue("30000");
+  await page.getByRole("button", { name: "เข้าแล้ว เริ่มรอบใหม่" }).click();
+  await expect(available(page)).toHaveText("29,500");
+  await expect(page.locator("body")).not.toHaveClass(/broke/);
+});
+
+test("ภาษีคำนวณสดและตั้งค่าได้", async ({ page }) => {
+  await start(page);
+  await nav(page, "ภาษี");
+  await page.getByRole("button", { name: "เพิ่มรายได้" }).click();
+  await page.getByLabel("ใครจ่าย").fill("ลูกค้า ก");
+  await page.getByLabel("รายได้ทั้งปีก่อนหัก").fill("600000");
+  await page.getByRole("dialog").getByRole("button", { name: "เพิ่มรายได้" }).click();
+  await expect(page.getByRole("button", { name: "แก้ไข ลูกค้า ก" })).toBeVisible();
+  // รายได้ 630,000 - ค่าใช้จ่าย 100,000 - ส่วนตัว 60,000 = 470,000 ภาษี 7,500 + 17,000
+  await expect(page.getByTestId("tax-balance")).toHaveText("24,500");
+  await page.getByLabel(/^RMF/).fill("50000");
+  await expect(page.getByTestId("tax-balance")).toHaveText("19,500");
+  await page.getByLabel(/^RMF/).blur();
+  await expect.poll(async () => (await sql(`select "amountSatang" from "DeductionEntry" d join "TaxYear" t on t.id = d."taxYearId" where t."userId" = $1 and "ruleId" = 'rmf'`, [userId]))[0]?.amountSatang).toBe("5000000");
+  await page.reload();
+  await expect(page.getByTestId("tax-balance")).toHaveText("19,500");
+
+  await page.goto("/settings");
+  await page.getByLabel("ชื่อที่ให้เรียก").fill("พี่นัท");
+  await page.getByRole("button", { name: "บันทึกชื่อ" }).click();
+  await expect(page.locator(".who")).toContainText("พี่นัท");
+  await page.locator("input[type=file]").setInputFiles("public/icon.png");
+  await expect(page.locator(".bg")).toHaveAttribute("style", /blob:/);
+  await page.reload();
+  await expect(page.locator(".bg")).toHaveAttribute("style", /blob:/);
+
+  await page.getByRole("button", { name: "ลบบัญชีและข้อมูลทั้งหมด" }).click();
+  await page.getByLabel(/พิมพ์คำว่า ลบ/).fill("ไม่");
+  await page.getByRole("button", { name: "ลบถาวร" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await page.getByLabel(/พิมพ์คำว่า ลบ/).fill("ลบ");
+  await page.getByRole("button", { name: "ลบถาวร" }).click();
+  await expect(page).toHaveURL(/login/);
+  expect(await sql(`select id from "User" where id = $1`, [userId])).toHaveLength(0);
+});

@@ -1,0 +1,362 @@
+// Broke By Me
+// เงินทุกช่องเป็นสตางค์ (BigInt) และเป็นค่าบวกเสมอ ยกเว้น openingSatang กับ PocketMovement.amountSatang
+// วันที่ทุกช่องที่เป็น @db.Date คือวันตามเวลา Asia/Bangkok
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Better Auth ----------
+
+model User {
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+  profile       Profile?
+  salaries      SalaryHistory[]
+  cycles        PayCycle[]
+  moneyAccounts MoneyAccount[]
+  categories    Category[]
+  merchants     Merchant[]
+  transactions  Transaction[]
+  bills         Bill[]
+  pockets       Pocket[]
+  necessity     NecessityRule[]
+  taxYears      TaxYear[]
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model Invite {
+  email     String    @id // ตัวพิมพ์เล็กเสมอ
+  createdAt DateTime  @default(now())
+  usedAt    DateTime?
+}
+
+// ---------- ผู้ใช้และรอบเงิน ----------
+
+model Profile {
+  userId        String    @id
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName   String
+  payDay        Int // 1-31 ถ้าเดือนนั้นไม่มีวันนี้ ใช้วันสุดท้ายของเดือน
+  background    String    @default("city") // city | own (รูปอยู่ใน IndexedDB)
+  glassTint     Int       @default(44) // 15-90
+  reduceEffects Boolean   @default(false)
+  onboardedAt   DateTime?
+}
+
+model SalaryHistory {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  effectiveMonth    DateTime @db.Date // วันที่ 1 ของเดือนที่เริ่มใช้
+  employer          String?
+  grossSatang       BigInt
+  ssoSatang         BigInt   @default(0)
+  withholdingSatang BigInt   @default(0)
+  providentSatang   BigInt   @default(0)
+
+  @@unique([userId, effectiveMonth])
+}
+
+model PayCycle {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate   DateTime  @db.Date
+  nextPayDate DateTime  @db.Date
+  closedAt    DateTime?
+
+  @@unique([userId, startDate])
+}
+
+// ---------- เงิน ----------
+
+enum MoneyAccountType {
+  BANK
+  CASH
+  CARD
+}
+
+model MoneyAccount {
+  id            String           @id @default(cuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          MoneyAccountType
+  name          String
+  openingSatang BigInt // บัตรที่ค้างจ่ายเป็นค่าลบ
+  isSpendable   Boolean          @default(true) // CARD ถูกนับเสมอ ไม่ดูช่องนี้
+  statementDay  Int?
+  dueDay        Int?
+  closedAt      DateTime?
+  createdAt     DateTime         @default(now())
+
+  outgoing Transaction[] @relation("from")
+  incoming Transaction[] @relation("to")
+  bills    Bill[]
+  pockets  Pocket[]
+
+  @@index([userId])
+}
+
+model Category {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key          String // food | move | shop | fun | bill | etc หรือที่ผู้ใช้สร้าง
+  name         String
+  color        String
+  merchants    Merchant[]
+  transactions Transaction[]
+
+  @@unique([userId, key])
+}
+
+model Merchant {
+  id                String        @id @default(cuid())
+  userId            String
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nameKey           String // ตัดช่องว่างหัวท้าย ตัวพิมพ์เล็ก ใช้จับคู่
+  name              String
+  defaultCategoryId String?
+  defaultCategory   Category?     @relation(fields: [defaultCategoryId], references: [id], onDelete: SetNull)
+  transactions      Transaction[]
+
+  @@unique([userId, nameKey])
+}
+
+enum TransactionType {
+  EXPENSE // from
+  INCOME // to
+  REFUND // to
+  TRANSFER // from + to (รวมจ่ายบัตร)
+  ADJUSTMENT // from หรือ to อย่างใดอย่างหนึ่ง
+}
+
+model Transaction {
+  id               String          @id @default(cuid())
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type             TransactionType
+  amountSatang     BigInt
+  occurredOn       DateTime        @db.Date
+  fromAccountId    String?
+  fromAccount      MoneyAccount?   @relation("from", fields: [fromAccountId], references: [id])
+  toAccountId      String?
+  toAccount        MoneyAccount?   @relation("to", fields: [toAccountId], references: [id])
+  name             String
+  categoryId       String?
+  category         Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  merchantId       String?
+  merchant         Merchant?       @relation(fields: [merchantId], references: [id], onDelete: SetNull)
+  originalAmount   Decimal?        @db.Decimal(14, 2)
+  originalCurrency String? // ISO 4217
+  idempotencyKey   String
+  createdAt        DateTime        @default(now())
+  deletedAt        DateTime? // กู้คืนได้ 30 วัน
+
+  billPayment     BillPayment?
+  pocketMovements PocketMovement[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, occurredOn])
+  @@index([fromAccountId])
+  @@index([toAccountId])
+}
+
+// ---------- บิลและกระเป๋า ----------
+
+enum BillFrequency {
+  MONTHLY
+  YEARLY
+}
+
+model Bill {
+  id               String        @id @default(cuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  amountSatang     BigInt
+  frequency        BillFrequency
+  dueDay           Int
+  dueMonth         Int? // เฉพาะ YEARLY
+  accountId        String
+  account          MoneyAccount  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  originalAmount   Decimal?      @db.Decimal(14, 2)
+  originalCurrency String?
+  startsOn         DateTime      @db.Date
+  endedAt          DateTime?
+  reservePocketId  String?       @unique
+  reservePocket    Pocket?       @relation(fields: [reservePocketId], references: [id], onDelete: SetNull)
+  payments         BillPayment[]
+
+  @@index([userId])
+}
+
+model BillPayment {
+  id            String      @id @default(cuid())
+  billId        String
+  bill          Bill        @relation(fields: [billId], references: [id], onDelete: Cascade)
+  dueDate       DateTime    @db.Date
+  transactionId String      @unique
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@unique([billId, dueDate])
+}
+
+enum PocketKind {
+  GOAL
+  LOCKED
+}
+
+model Pocket {
+  id                 String           @id @default(cuid())
+  userId             String
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId          String
+  account            MoneyAccount     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  kind               PocketKind
+  name               String
+  targetSatang       BigInt
+  targetDate         DateTime?        @db.Date
+  planPerCycleSatang BigInt           @default(0)
+  closedAt           DateTime?
+  movements          PocketMovement[]
+  reservedBill       Bill?
+
+  @@index([userId])
+}
+
+model PocketMovement {
+  id            String       @id @default(cuid())
+  pocketId      String
+  pocket        Pocket       @relation(fields: [pocketId], references: [id], onDelete: Cascade)
+  amountSatang  BigInt // บวก = เก็บเข้า ลบ = ถอนออก
+  occurredOn    DateTime     @db.Date
+  transactionId String? // มีเมื่อต้องโอนข้ามบัญชี หรือจ่ายบิลจากกระเป๋า
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  createdAt     DateTime     @default(now())
+
+  @@index([pocketId, occurredOn])
+}
+
+// ---------- เผื่อ Phase 2 (AI) ยังไม่ต้องมีหน้าจอ ----------
+
+enum NecessityVerdict {
+  NECESSARY
+  NECESSARY_CAPPED
+  REDUCIBLE
+  CANCEL
+}
+
+enum NecessityScope {
+  TRANSACTION
+  MERCHANT
+  BILL
+  CATEGORY
+}
+
+model NecessityRule {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope     NecessityScope
+  targetId  String
+  verdict   NecessityVerdict
+  capSatang BigInt?
+  reason    String?
+  createdAt DateTime         @default(now())
+
+  @@unique([userId, scope, targetId])
+}
+
+// ---------- ภาษี (Phase 1B) ----------
+
+model TaxYear {
+  id               String           @id @default(cuid())
+  userId           String
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year             Int // พ.ศ.
+  salaryImportedAt DateTime? // ดึงจาก SalaryHistory ครั้งแรกแล้ว
+  incomes          IncomeSource[]
+  deductions       DeductionEntry[]
+
+  @@unique([userId, year])
+}
+
+model IncomeSource {
+  id                  String  @id @default(cuid())
+  taxYearId           String
+  taxYear             TaxYear @relation(fields: [taxYearId], references: [id], onDelete: Cascade)
+  section             Int // 1-8 ตามมาตรา 40
+  payer               String
+  grossSatang         BigInt
+  withheldSatang      BigInt  @default(0)
+  subtype             String?
+  actualExpenseSatang BigInt?
+}
+
+model DeductionEntry {
+  id           String  @id @default(cuid())
+  taxYearId    String
+  taxYear      TaxYear @relation(fields: [taxYearId], references: [id], onDelete: Cascade)
+  ruleId       String // id ใน rules ของปีนั้น
+  amountSatang BigInt
+
+  @@unique([taxYearId, ruleId])
+}
