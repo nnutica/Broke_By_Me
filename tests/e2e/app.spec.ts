@@ -226,6 +226,7 @@ test("หน้า About อ่านได้โดยไม่ต้อง log
   await expect(page.getByRole("heading", { name: "About This App" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Nitinat/ })).toBeVisible();
   await expect(page.getByText("จดด่วนบนมือถือ")).toBeVisible();
+  await page.getByRole("button", { name: "Issue Feedback" }).click();
   await page.getByRole("button", { name: "แจ้งเลย กูไม่แก้" }).click();
   await expect(page.getByText("ก็บอกแล้วไงว่าไม่แก้")).toBeVisible();
   if (process.env.SHOTS) {
@@ -299,8 +300,24 @@ test("ภาษีคำนวณสดและตั้งค่าได้",
   const avatar = page.getByRole("main").locator("[data-slot=avatar-image]").last();
   // หลัง reload ช่องเลือกไฟล์ขึ้นมาก่อนที่ React จะต่อปุ่มเสร็จ รอให้พร้อมก่อน ไม่งั้นไฟล์ที่ใส่เร็วเกินคนจริงจะหาย
   await expect.poll(() => page.getByLabel("เลือกรูปโปรไฟล์").evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps")))).toBe(true);
-  await page.getByLabel("เลือกรูปโปรไฟล์").setInputFiles("public/icon.png");
+  await page.getByLabel("เลือกรูปโปรไฟล์").setInputFiles("public/nut.jpg");
+  const crop = page.getByRole("dialog", { name: "เลือกส่วนที่จะแสดง" });
+  const area = crop.getByRole("img");
+  const look = () => area.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const centered = await look();
+  await area.hover();
+  await page.mouse.wheel(0, -350);
+  await expect.poll(look).not.toBe(centered);
+  const zoomed = await look();
+  const box = (await area.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 10, box.y + box.height / 2 + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(look).not.toBe(zoomed);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/crop.png` });
+  await crop.getByRole("button", { name: "ใช้รูปนี้" }).click();
   await expect(page.getByText("เปลี่ยนรูปโปรไฟล์แล้ว")).toBeVisible();
+  await expect(crop).toHaveCount(0);
   await expect(avatar).toBeVisible();
   expect(await avatar.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(256);
   await page.getByRole("button", { name: "ลบรูป" }).click();

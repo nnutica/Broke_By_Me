@@ -28,7 +28,7 @@ async function send(method: "GET" | "PUT" | "DELETE", key: string, body?: Uint8A
 
 export async function putObject(key: string, body: Uint8Array<ArrayBuffer>, type: string) {
   const r = await send("PUT", key, body, type);
-  if (!r.ok) throw new Error(`เก็บไฟล์ไม่สำเร็จ (${r.status})`);
+  if (!r.ok) throw new Error(`เก็บไฟล์ไม่สำเร็จ (${r.status})${r.status === 404 ? ` ยังไม่มี bucket ${BUCKET} ใน Neon branch นี้` : ""}`);
 }
 export async function getObject(key: string): Promise<Response | null> {
   const r = await send("GET", key);

@@ -9,11 +9,12 @@ import { thaiMonth } from "@/domain/cycle";
 import { formatBaht } from "@/domain/money";
 import type { SalaryPeriod } from "@/domain/tax/salary";
 import { authClient } from "@/lib/auth-client";
-import { squareAvatar } from "@/lib/avatar-image";
+import { cropAvatar, type Crop } from "@/lib/avatar-image";
 import { BACKGROUNDS, OWN } from "@/lib/backgrounds";
 import { MONTH_OPTIONS, PASSWORD_MIN } from "@/lib/labels";
 import { clearBackground, saveBackground } from "@/lib/own-background";
 import { cn } from "@/lib/utils";
+import { AvatarCrop } from "./avatar-crop";
 import { ActionForm, Card, days, Field, Modal, Money, notify, SelectField, SwitchRow, useAction } from "./glass";
 import { CardHead, Row, RowText, Rows } from "./layout";
 import { UserAvatar } from "./user-avatar";
@@ -32,17 +33,12 @@ function PickImage({ label, disabled, onPick, className, children }: { label: st
 
 export function ProfileCard({ name, email, avatarId, canUpload }: { name: string; email: string; avatarId: string | null; canUpload: boolean }) {
   const [run, pending] = useAction();
-  const [busy, setBusy] = useState(false);
-  const upload = async (file: File) => {
-    setBusy(true);
-    try {
-      const form = new FormData();
-      form.set("file", await squareAvatar(file), "avatar");
-      run(() => saveAvatar(form), {}, { toast: "เปลี่ยนรูปโปรไฟล์แล้ว" });
-    } catch {
-      notify(NOT_IMAGE);
-    }
-    setBusy(false);
+  const [image, setImage] = useState<ImageBitmap | null>(null);
+  const pick = (file: File) => createImageBitmap(file).then(setImage, () => notify(NOT_IMAGE));
+  const upload = async (crop: Crop) => {
+    const form = new FormData();
+    form.set("file", await cropAvatar(image!, crop), "avatar");
+    run(() => saveAvatar(form), {}, { toast: "เปลี่ยนรูปโปรไฟล์แล้ว", onDone: () => setImage(null) });
   };
   return (
     <Card className="grid gap-3.5">
@@ -51,13 +47,14 @@ export function ProfileCard({ name, email, avatarId, canUpload }: { name: string
         <UserAvatar name={name} version={avatarId} className="size-[72px] [&>[data-slot=avatar-fallback]]:text-3xl" />
         {canUpload ? (
           <div className="flex flex-wrap gap-2">
-            <PickImage label="เลือกรูปโปรไฟล์" disabled={busy || pending} onPick={upload} className={buttonVariants({ variant: "secondary" })}>{busy || pending ? "กำลังใส่รูป" : avatarId ? "เปลี่ยนรูป" : "ใส่รูป"}</PickImage>
-            {avatarId && <Button variant="destructive" disabled={busy || pending} onClick={() => run(removeAvatar, {}, { toast: "ลบรูปโปรไฟล์แล้ว" })}>ลบรูป</Button>}
+            <PickImage label="เลือกรูปโปรไฟล์" disabled={pending} onPick={pick} className={buttonVariants({ variant: "secondary" })}>{pending ? "กำลังบันทึก" : avatarId ? "เปลี่ยนรูป" : "ใส่รูป"}</PickImage>
+            {avatarId && <Button variant="destructive" disabled={pending} onClick={() => run(removeAvatar, {}, { toast: "ลบรูปโปรไฟล์แล้ว" })}>ลบรูป</Button>}
           </div>
         ) : <p className="flex-1 text-sm text-soft">ใส่รูปได้เมื่อเจ้าของแอพตั้งค่าที่เก็บรูปแล้ว</p>}
       </div>
       <ActionForm action={updateProfile} submit="บันทึกชื่อ" toast="บันทึกชื่อแล้ว"><Field label="ชื่อที่ให้เรียก" name="displayName" defaultValue={name} maxLength={40} /></ActionForm>
       <CardHead title={<span className="text-sm font-normal wrap-anywhere text-soft">{email}</span>}><Button variant="secondary" onClick={async () => { await authClient.signOut(); location.href = "/login"; }}>ออกจากระบบ</Button></CardHead>
+      {image && <AvatarCrop image={image} pending={pending} onSave={upload} onClose={() => setImage(null)} />}
     </Card>
   );
 }
