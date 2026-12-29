@@ -14,20 +14,21 @@ import type { AccountOption } from "./transactions";
 const TYPES = { EXPENSE: "รายจ่าย", INCOME: "รายรับ", REFUND: "คืนเงิน" } as const;
 type Kind = keyof typeof TYPES;
 
-export function QuickAdd({ accounts, frequent }: { accounts: (AccountOption & { isSpendable: boolean })[]; frequent: { name: string; amount: number; categoryKey: string; accountId: string }[] }) {
+export function QuickAdd({ accounts, frequent }: { accounts: (AccountOption & { isSpendable: boolean; isPrimary: boolean })[]; frequent: { name: string; amount: number; categoryKey: string; accountId: string }[] }) {
   const usable = accounts.filter((a) => a.type === "CARD" || a.isSpendable);
   const list = usable.length ? usable : accounts;
+  const first = (list.find((a) => a.isPrimary) ?? list[0])?.id ?? "";
   const [kind, setKind] = useState<Kind>("EXPENSE");
   const [amount, setAmount] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState("food");
   const [touched, setTouched] = useState(false);
-  const [accountId, setAccountId] = useState(list[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(first);
   const [error, setError] = useState("");
   const [key, nextKey] = useIdempotencyKey();
   const [run, pending] = useAction();
   const input = useRef<HTMLInputElement>(null);
-  const account = list.some((a) => a.id === accountId) ? accountId : (list[0]?.id ?? "");
+  const account = list.some((a) => a.id === accountId) ? accountId : first;
 
   // จำหมวดจากชื่อร้านที่เคยจด ไม่ทับหมวดที่ผู้ใช้เลือกเอง
   useEffect(() => {

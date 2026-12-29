@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { closeAccount, syncBalance, updateAccount } from "@/server/accounts";
-import { billsUntil, createBill, endBill, payBill, unpayBill } from "@/server/bills";
+import { closeAccount, listAccounts, setPrimaryAccount, syncBalance, updateAccount } from "@/server/accounts";
+import { billsUntil, createBill, editBill, endBill, listBills, payBill, unpayBill } from "@/server/bills";
 import { confirmSalary, currentCycle, listSalaries, movePayDate, onboard, setSalary } from "@/server/cycles";
 import { getDashboard } from "@/server/dashboard";
 import { db } from "@/server/db";
@@ -169,6 +169,64 @@ describe("หน้าแรก บิล กระเป๋า", () => {
     await endBill(u, bills.rent);
     expect((await billsUntil(u, "2027-02-25", "2027-01-25")).some((b) => b.name === "ค่าห้อง")).toBe(false);
   });
+  run("บิลที่ไม่เลือกบัญชี จ่ายจากบัญชีหลัก และตามไปเมื่อเปลี่ยนบัญชีหลัก", async (u) => {
+    const a = await setup(u);
+    const primary = async () => (await listAccounts(u)).filter((x) => x.isPrimary).map((x) => x.name);
+    expect(await primary()).toEqual(["บัญชีเงินเดือน"]);
+    const net = await createBill(u, { name: "เน็ต", amount: B(500), frequency: "MONTHLY", dueDay: 20 }, TODAY);
+    const netflix = await createBill(u, { name: "Netflix", amount: B(400), frequency: "MONTHLY", dueDay: 21, accountId: a["บัตรหลัก"] }, TODAY);
+    const labels = async () => Object.fromEntries((await billsUntil(u, "2027-01-25", "2026-12-25")).map((b) => [b.name, b.accountLabel]));
+    expect(await labels()).toEqual({ เน็ต: "บัญชีเงินเดือน", Netflix: "บัตรหลัก" });
+    const before = await available(u);
+    await expect(setPrimaryAccount(u, a["บัตรหลัก"])).rejects.toThrow("บัตรเครดิต");
+    await Promise.all([setPrimaryAccount(u, a["เงินสด"]), setPrimaryAccount(u, a["บัญชีใช้จ่าย"])]);
+    expect(await primary()).toHaveLength(1);
+    await setPrimaryAccount(u, a["บัญชีใช้จ่าย"]);
+    expect(await primary()).toEqual(["บัญชีใช้จ่าย"]);
+    expect(await labels()).toEqual({ เน็ต: "บัญชีใช้จ่าย", Netflix: "บัตรหลัก" });
+    expect(await available(u)).toBe(before);
+    await payBill(u, net, "2027-01-20", {}, TODAY);
+    await payBill(u, netflix, "2027-01-21", {}, TODAY);
+    expect(await balances(u)).toMatchObject({ บัญชีเงินเดือน: 22000, บัญชีใช้จ่าย: 3500, บัตรหลัก: -2600 });
+    await syncBalance(u, a["บัญชีใช้จ่าย"], 0);
+    await expect(closeAccount(u, a["บัญชีใช้จ่าย"])).rejects.toThrow("บัญชีหลัก");
+    await editBill(u, netflix, { name: "Netflix", amount: B(400), dueDay: 21 }, TODAY);
+    expect((await listBills(u)).map((b) => [b.name, b.accountId, b.accountLabel])).toEqual([["เน็ต", null, "บัญชีใช้จ่าย"], ["Netflix", null, "บัญชีใช้จ่าย"]]);
+  });
+  run("แก้บิล ยอดเปลี่ยน งวดที่จ่ายแล้วยังจ่ายแล้ว", async (u) => {
+    const { bills, bank } = await prototype(u);
+    const get = async (name: string) => (await billsUntil(u, "2027-02-25", "2026-12-25")).filter((b) => b.name === name).map((b) => [b.dueDate, b.paid, b.amount]);
+    await payBill(u, bills.claude, "2027-01-16", {}, TODAY);
+    await editBill(u, bills.claude, { name: "Claude Max", amount: B(900), dueDay: 20, accountId: bank }, TODAY);
+    expect(await get("Claude Max")).toEqual([["2027-01-20", true, B(750)], ["2027-02-20", false, B(900)]]);
+    expect((await listTransactions(u, { q: "Claude" })).items[0].amount).toBe(B(750));
+    expect((await listBills(u)).find((b) => b.id === bills.claude)).toMatchObject({ accountId: bank, dueDay: 20, amount: B(900) });
+    const before = await available(u);
+    await editBill(u, bills.rent, { name: "ค่าห้อง", amount: B(4000), dueDay: 22, accountId: bank }, TODAY);
+    expect(await available(u)).toBe(before - 500);
+    await endBill(u, bills.rent);
+    await expect(editBill(u, bills.rent, { name: "x", amount: B(1), dueDay: 1, accountId: bank }, TODAY)).rejects.toThrow(NotFoundError);
+  });
+  run("เลื่อนวันบิล ไม่ทำให้มีบิลค้างที่ไม่เคยมี", async (u) => {
+    const { bank } = await setup(u, [{ type: "BANK", name: "bank", opening: B(9000) }]);
+    const id = await createBill(u, { name: "เน็ต", amount: B(500), frequency: "MONTHLY", dueDay: 5, accountId: bank }, "2027-01-10");
+    const dates = async () => (await billsUntil(u, "2027-03-01", "2027-01-01")).map((b) => b.dueDate);
+    const to = (dueDay: number, today: string) => editBill(u, id, { name: "เน็ต", amount: B(500), dueDay, accountId: bank }, today);
+    await to(12, "2027-01-15");
+    expect(await dates()).toEqual(["2027-02-12"]);
+    await to(31, "2027-01-15");
+    expect(await dates()).toEqual(["2027-01-31", "2027-02-28"]);
+    await to(3, "2027-02-02");
+    expect(await dates()).toEqual(["2027-01-03", "2027-02-03"]);
+  });
+  run("แก้บิลรายปี กระเป๋าที่ทยอยเก็บเปลี่ยนตาม", async (u) => {
+    const { bank } = await setup(u, [{ type: "BANK", name: "bank", opening: B(20000) }]);
+    const id = await createBill(u, { name: "ประกัน", amount: B(12000), frequency: "YEARLY", dueDay: 20, dueMonth: 1, accountId: bank, reserveInAccountId: bank }, TODAY);
+    await expect(editBill(u, id, { name: "ประกัน", amount: B(24000), dueDay: 20, accountId: bank }, TODAY)).rejects.toThrow("เลือกเดือน");
+    await editBill(u, id, { name: "ประกันรถ", amount: B(24000), dueDay: 1, dueMonth: 6, accountId: bank }, TODAY);
+    expect((await listPockets(u, "2026-12-25"))[0]).toMatchObject({ name: "ประกันรถ", target: B(24000), planPerCycle: B(2000) });
+    expect((await billsUntil(u, "2028-01-01", "2026-12-25")).map((b) => b.dueDate)).toEqual(["2027-06-01"]);
+  });
   run("บิลรายปีที่ทยอยเก็บ ไม่ถูกหักซ้ำ", async (u) => {
     const a = await setup(u, [{ type: "BANK", name: "ธนาคาร", opening: B(20000) }]);
     const id = await createBill(u, { name: "ประกัน", amount: B(12000), frequency: "YEARLY", dueDay: 20, dueMonth: 1, accountId: a["ธนาคาร"], reserveInAccountId: a["ธนาคาร"], original: { amount: "350", currency: "USD" } }, TODAY);
@@ -221,6 +279,7 @@ describe("ความปลอดภัยและข้อมูลส่ว�
         const attacks = [
           updateAccount(bob, a["เงินสด"], { name: "x" }),
           closeAccount(bob, a["เงินสด"]),
+          setPrimaryAccount(bob, a["เงินสด"]),
           syncBalance(bob, a["เงินสด"], 0),
           record(bob, { type: "EXPENSE", amount: B(1), accountId: a["เงินสด"], idempotencyKey: key() }),
           record(bob, { type: "TRANSFER", amount: B(1), accountId: own["เงินสด"], toAccountId: a["เงินสด"], idempotencyKey: key() }),
@@ -232,6 +291,7 @@ describe("ความปลอดภัยและข้อมูลส่ว�
           payBill(bob, bills.claude, "2027-01-16", {}, TODAY),
           unpayBill(bob, bills.claude, "2027-01-16"),
           endBill(bob, bills.claude),
+          editBill(bob, bills.claude, { name: "x", amount: B(1), dueDay: 1, accountId: a["เงินสด"] }),
           createPocket(bob, { name: "x", kind: "GOAL", accountId: a["เงินสด"], target: B(1), planPerCycle: 0 }),
           putIn(bob, trip, B(1), undefined, TODAY),
           takeOut(bob, trip, B(1), undefined, TODAY),

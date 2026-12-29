@@ -142,6 +142,7 @@ model MoneyAccount {
   name          String
   openingSatang BigInt // บัตรที่ค้างจ่ายเป็นค่าลบ
   isSpendable   Boolean          @default(true) // CARD ถูกนับเสมอ ไม่ดูช่องนี้
+  isPrimary     Boolean          @default(false) // ไม่มีบัญชีไหนเป็น true = ใช้บัญชีแรกที่ไม่ใช่บัตร
   statementDay  Int?
   dueDay        Int?
   closedAt      DateTime?
@@ -236,8 +237,8 @@ model Bill {
   frequency        BillFrequency
   dueDay           Int
   dueMonth         Int? // เฉพาะ YEARLY
-  accountId        String
-  account          MoneyAccount  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  accountId        String? // ว่าง = จ่ายจากบัญชีหลัก
+  account          MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
   originalAmount   Decimal?      @db.Decimal(14, 2)
   originalCurrency String?
   startsOn         DateTime      @db.Date

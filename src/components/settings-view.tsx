@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { useRef, useState } from "react";
-import { deleteMyAccount, removeAvatar, removeSalary, saveAvatar, savePassword, setPayDay, setSalary, updateProfile } from "@/app/actions";
+import { deleteMyAccount, removeAvatar, removeSalary, saveAvatar, savePassword, setPayDay, setPrimaryAccount, setSalary, updateProfile } from "@/app/actions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { thaiMonth } from "@/domain/cycle";
@@ -91,6 +91,17 @@ export function PayDayCard({ payDay }: { payDay: number }) {
       <h2>วันเงินเดือนออก</h2>
       <ActionForm action={setPayDay} submit="เปลี่ยนวัน" toast="เปลี่ยนวันเงินเดือนแล้ว"><SelectField key={payDay} label="เงินออกทุกวันที่" name="payDay" options={days} defaultValue={payDay} /></ActionForm>
     </Card>
+  );
+}
+
+export function PrimaryAccountSelect({ accounts }: { accounts: { id: string; name: string; isPrimary: boolean }[] }) {
+  const [run] = useAction();
+  const current = accounts.find((a) => a.isPrimary)?.id;
+  return (
+    <div className="grid gap-1.5">
+      <SelectField label="บัญชีหลัก" value={current} onChange={(id) => id && id !== current && run(setPrimaryAccount, { id }, { toast: "เปลี่ยนบัญชีหลักแล้ว" })} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
+      <p className="text-sm text-soft">บิลจะจ่ายจากบัญชีนี้ ยกเว้นบิลที่เลือกบัตรหรือบัญชีอื่นไว้</p>
+    </div>
   );
 }
 

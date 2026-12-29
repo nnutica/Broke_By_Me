@@ -5,6 +5,7 @@ import { confirmSalary, movePayDate } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { addDays, thaiDay } from "@/domain/cycle";
 import { formatBaht } from "@/domain/money";
+import { LEVELS, percentLeft, type Level } from "@/domain/level";
 import type { Spendable } from "@/domain/spendable";
 import { plain } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -32,23 +33,25 @@ function useCountTo(target: number) {
   return shown;
 }
 
-export function Hero({ s, spent, today, payDate, accounts, expectedNet }: { s: Spendable; spent: number; today: string; payDate: string; accounts: AccountOption[]; expectedNet: number }) {
+export function Hero({ s, spent, level, today, payDate, accounts, expectedNet }: { s: Spendable; spent: number; level: Level; today: string; payDate: string; accounts: AccountOption[]; expectedNet: number }) {
   const [moving, setMoving] = useState(false);
   const shown = useCountTo(s.available);
   const text = formatBaht(shown);
-  const left = Math.max(0, Math.min(100, (s.available / Math.max(1, s.available + spent)) * 100));
+  const left = percentLeft(s.available, spent);
+  const { color, label } = LEVELS[level];
   return (
     <Glass lens className="col-span-full flex min-h-[270px] flex-col justify-between gap-5 p-[26px] text-lg md:col-span-5 md:min-h-[328px]">
       {s.status === "awaiting-salary" ? <Payday payDate={payDate} accounts={accounts} expectedNet={expectedNet} available={s.available} onLater={() => setMoving(true)} /> : (
         <>
           <div>
             <p>{s.available < 0 ? "ใช้เกินไปแล้ว" : s.available === 0 ? "หมดพอดีเป๊ะ" : "ใช้ได้อีก"}</p>
-            <div className={cn("mt-1.5 mb-2.5 font-semibold tracking-tighter tabular-nums broke:text-danger", text.length > 7 ? "text-[clamp(44px,5vw,72px)]/none" : "text-[clamp(56px,7.4vw,108px)]/none")} aria-live="polite" data-testid="available">{text}</div>
+            <div className={cn("mt-1.5 mb-2.5 font-semibold tracking-tighter tabular-nums transition-colors duration-600", text.length > 7 ? "text-[clamp(44px,5vw,72px)]/none" : "text-[clamp(56px,7.4vw,108px)]/none")} style={{ color: level === "ok" ? undefined : color }} aria-live="polite" data-testid="available">{text}</div>
             <p>{s.available > 0 ? `วันละ ${formatBaht(s.perDay)} บาท จนถึงวันเงินเดือนออก` : "Zero Balance Wallet Cry ทนอีกนิด เงินจะออกแล้ว"}</p>
           </div>
           <div>
-            <div className="h-3.5 overflow-hidden rounded-full bg-black/35 shadow-[inset_0_1px_4px_rgba(0,0,0,.5)]"><div className="h-full rounded-full bg-linear-to-b from-[#d6f78f] via-lime via-45% to-brand transition-[width] duration-600" style={{ width: left + "%" }} /></div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-base"><span>อีก {s.daysLeft} วัน เงินออก {thaiDay(payDate)}</span><Button variant="secondary" onClick={() => setMoving(true)}>เปลี่ยนวันเงินออก</Button></div>
+            <div className="h-3.5 overflow-hidden rounded-full bg-black/35 shadow-[inset_0_1px_4px_rgba(0,0,0,.5)]"><div className="h-full rounded-full transition-[width,background-color] duration-600" style={{ width: left + "%", backgroundColor: color, backgroundImage: "linear-gradient(rgba(255,255,255,.45), transparent 45%, rgba(0,0,0,.18))" }} /></div>
+            <p className="mt-2 text-base" data-testid="level"><span className="font-semibold" style={{ color }}>{level === "low" && left > 50 ? "ใช้เร็วไปหน่อย" : label}</span>{s.available > 0 && ` เหลือ ${left}% ของรอบนี้`}</p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-base"><span>อีก {s.daysLeft} วัน เงินออก {thaiDay(payDate)}</span><Button variant="secondary" onClick={() => setMoving(true)}>เปลี่ยนวันเงินออก</Button></div>
           </div>
         </>
       )}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, cycleEnd, daysUntil, lastPayDate, nextPayDate, todayBangkok } from "./cycle";
 import { dueDates } from "./due";
 import { balanceHistory, forecast } from "./forecast";
+import { moneyLevel, percentLeft } from "./level";
 import { formatBaht, parseBaht, parseBahtOrZero } from "./money";
 import { looksLikeAccountNumber, merchantKey } from "./names";
 import { suggestedPlan } from "./pocket";
@@ -106,6 +107,14 @@ describe("due", () => {
   it("รายเดือนวันที่ 31 ในเดือนสั้น", () => expect(dueDates({ frequency: "MONTHLY", dueDay: 31, startsOn: "2027-01-01" }, "2027-01-25", "2027-03-25")).toEqual(["2027-01-31", "2027-02-28"]));
   it("ไม่คืนวันก่อนเริ่มบิล และไม่รวมวันสุดท้าย", () => expect(dueDates({ frequency: "MONTHLY", dueDay: 25, startsOn: "2027-01-26" }, "2027-01-01", "2027-03-25")).toEqual(["2027-02-25"]));
   it("รายปี", () => expect(dueDates({ frequency: "YEARLY", dueDay: 5, dueMonth: 3, startsOn: "2026-01-01" }, "2026-01-01", "2028-01-01")).toEqual(["2026-03-05", "2027-03-05"]));
+});
+
+describe("ระดับเงิน", () => {
+  it("ตามส่วนที่เหลือของรอบ", () => {
+    expect([[100, 0], [51, 49], [50, 50], [21, 79], [20, 80], [1, 9999], [0, 100], [-5, 100]].map(([a, s]) => moneyLevel(a, s, false))).toEqual(["ok", "ok", "low", "low", "critical", "critical", "broke", "broke"]);
+    expect([percentLeft(1, 9999), percentLeft(-5, 0), percentLeft(500, -20)]).toEqual([1, 0, 100]);
+  });
+  it("ใช้เร็วจนจะหมดก่อนเงินออก เตือนก่อน", () => expect(moneyLevel(90, 10, true)).toBe("low"));
 });
 
 describe("อื่นๆ", () => {

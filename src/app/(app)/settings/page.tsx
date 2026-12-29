@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Card } from "@/components/glass";
 import { CardHead, Row, RowText, Rows } from "@/components/layout";
 import { PageTop } from "@/components/page-top";
-import { DangerCard, LookCard, PayDayCard, ProfileCard, SalaryCard, SignInCard } from "@/components/settings-view";
+import { DangerCard, LookCard, PayDayCard, PrimaryAccountSelect, ProfileCard, SalaryCard, SignInCard } from "@/components/settings-view";
 import { buttonVariants } from "@/components/ui/button";
 import { formatBaht } from "@/domain/money";
 import { todayBangkok } from "@/domain/cycle";
@@ -30,6 +30,7 @@ export default async function SettingsPage() {
         <SalaryCard salaries={salaries} today={todayBangkok()} />
         <Card>
           <CardHead title="บัญชีและบัตร"><Link className={buttonVariants({ variant: "secondary" })} href="/accounts">จัดการ</Link></CardHead>
+          <PrimaryAccountSelect accounts={accounts.filter((a) => a.type !== "CARD")} />
           <Rows>{accounts.map((a) => <Row key={a.id}><RowText title={a.name}>{ACCOUNT_TYPES[a.type]}{a.type !== "CARD" && !a.isSpendable && ", ไม่นับว่าใช้ได้"}</RowText><b>{formatBaht(a.type === "CARD" ? -a.balance : a.balance)}</b></Row>)}</Rows>
         </Card>
         <LookCard background={p.background} tint={p.glassTint} reduceEffects={p.reduceEffects} />

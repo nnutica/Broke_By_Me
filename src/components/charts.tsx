@@ -10,7 +10,7 @@ import { CardHead, Dot } from "./layout";
 
 const baht = (s: number) => formatBaht(Math.round(s / 100) * 100);
 
-export function FlowCard(p: { start: string; today: string; daysLeft: number; perDay: number; available: number; history: number[]; spendByDay: number[]; forecast: Forecast }) {
+export function FlowCard(p: { start: string; today: string; daysLeft: number; perDay: number; available: number; history: number[]; spendByDay: number[]; forecast: Forecast; color: string }) {
   const [mode, setMode] = useState<"line" | "bar">("line");
   const [hover, setHover] = useState<number | null>(null);
   const [size, setSize] = useState({ w: 0, h: 210 });
@@ -61,14 +61,14 @@ export function FlowCard(p: { start: string; today: string; daysLeft: number; pe
         const i = ((e.clientX - r.left - L) / inner) * total;
         setHover(Math.max(0, Math.min(total, mode === "bar" ? Math.floor(i) : Math.round(i))));
       }}>
-        <defs><linearGradient id="flow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a2e326" stopOpacity=".5" /><stop offset="1" stopColor="#a2e326" stopOpacity="0" /></linearGradient></defs>
+        <defs><linearGradient id="flow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={p.color} stopOpacity=".5" /><stop offset="1" stopColor={p.color} stopOpacity="0" /></linearGradient></defs>
         {W > 0 && mode === "line" && (
           <>
             <path d={`${path(0, now)}L${x(now)} ${y(0)}L${x(0)} ${y(0)}Z`} fill="url(#flow)" />
             <path d={`M${L} ${y(0)}H${W - L}`} stroke="rgba(255,255,255,.4)" />
-            <path d={path(now, total)} fill="none" stroke={line[total] < 0 ? "#ff8a7a" : "#fff"} strokeWidth="2.5" strokeDasharray="2 7" strokeLinecap="round" />
-            <path d={path(0, now)} fill="none" stroke="#a2e326" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
-            <circle cx={x(now)} cy={y(p.available)} r="7" fill="#a2e326" stroke="#fff" strokeWidth="2.5" />
+            <path d={path(now, total)} fill="none" stroke={line[total] < 0 ? "#ff4f4f" : "#fff"} strokeWidth="2.5" strokeDasharray="2 7" strokeLinecap="round" />
+            <path d={path(0, now)} fill="none" stroke={p.color} strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
+            <circle cx={x(now)} cy={y(p.available)} r="7" fill={p.color} stroke="#fff" strokeWidth="2.5" />
           </>
         )}
         {W > 0 && mode === "bar" && Array.from({ length: total }, (_, i) => {

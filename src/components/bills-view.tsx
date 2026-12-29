@@ -1,33 +1,61 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { useId, useState } from "react";
-import { addBill, endBill } from "@/app/actions";
+import { addBill, editBill, endBill } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { formatBaht } from "@/domain/money";
-import { MONTH_OPTIONS } from "@/lib/labels";
+import { MONTH_OPTIONS, plain } from "@/lib/labels";
 import type { DueBill, listBills } from "@/server/bills";
 import { DueBills } from "./bills";
-import { ActionForm, Card, days, Field, Money, Segments, SelectField, useAction } from "./glass";
+import { ActionForm, Card, days, Field, Modal, Money, Segments, SelectField, useAction } from "./glass";
 import { CardHead, Empty, Row, RowText, Rows } from "./layout";
 import type { AccountOption } from "./transactions";
+
+type BillAccount = AccountOption & { isPrimary: boolean };
 
 function CheckRow({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: string }) {
   const id = useId();
   return <div className="flex min-h-11 items-center gap-2.5"><Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} /><Label htmlFor={id} className="cursor-pointer text-base text-white">{children}</Label></div>;
 }
 
-export function BillsView({ due, bills, accounts, today }: { due: DueBill[]; bills: Awaited<ReturnType<typeof listBills>>; accounts: AccountOption[]; today: string }) {
-  const [frequency, setFrequency] = useState<"MONTHLY" | "YEARLY">("MONTHLY");
+type BillItem = Awaited<ReturnType<typeof listBills>>[number];
+
+/** ใช้ทั้งเพิ่มและแก้ไข */
+function BillForm({ bill, accounts, onDone, onCancel }: { bill?: BillItem; accounts: BillAccount[]; onDone: () => void; onCancel?: () => void }) {
+  const [frequency, setFrequency] = useState<"MONTHLY" | "YEARLY">(bill?.frequency ?? "MONTHLY");
   const [reserve, setReserve] = useState(true);
-  const [foreign, setForeign] = useState(false);
+  const [foreign, setForeign] = useState(Boolean(bill?.originalAmount));
+  const yearly = frequency === "YEARLY";
+  const money = accounts.filter((a) => a.type !== "CARD");
+  const primary = accounts.find((a) => a.isPrimary);
+  const others = accounts.filter((a) => !a.isPrimary).sort((a, b) => Number(b.type === "CARD") - Number(a.type === "CARD"));
+  const [other, setOther] = useState(others.some((a) => a.id === bill?.accountId));
+  return (
+    <ActionForm action={bill ? editBill : addBill} extra={bill ? { id: bill.id } : { frequency }} submit={bill ? "บันทึก" : "เพิ่มบิล"} toast={bill ? "แก้บิลแล้ว" : "เพิ่มบิลแล้ว"} cancel={onCancel} onDone={onDone}>
+      <Field label="ชื่อบิล" name="name" maxLength={40} defaultValue={bill?.name} />
+      {!bill && <Segments label="จ่ายบ่อยแค่ไหน" value={frequency} onChange={setFrequency} options={[{ value: "MONTHLY", label: "รายเดือน" }, { value: "YEARLY", label: "รายปี" }]} />}
+      <Money label={foreign ? "ยอดประมาณเป็นบาท" : "ยอดเงิน"} name="amount" defaultValue={bill && plain(bill.amount)} />
+      <div className="grid grid-cols-2 gap-2.5"><SelectField label="ครบกำหนดวันที่" name="dueDay" options={days} defaultValue={bill?.dueDay} />{yearly && <SelectField label="เดือน" name="dueMonth" options={MONTH_OPTIONS} defaultValue={bill?.dueMonth ?? undefined} />}</div>
+      {!other && <p className="text-sm text-soft">จ่ายจากบัญชีหลัก ({primary?.name})</p>}
+      {others.length > 0 && <CheckRow checked={other} onChange={setOther}>จ่ายด้วยบัตรหรือบัญชีอื่น</CheckRow>}
+      {other && <SelectField label="จ่ายด้วย" name="accountId" options={others.map((a) => ({ value: a.id, label: a.name }))} defaultValue={bill?.accountId && bill.accountId !== primary?.id ? bill.accountId : undefined} />}
+      <CheckRow checked={foreign} onChange={setForeign}>คิดเงินเป็นสกุลต่างประเทศ</CheckRow>
+      {foreign && <div className="grid grid-cols-2 gap-2.5"><Field label="ยอดเดิม" name="originalAmount" inputMode="decimal" defaultValue={bill?.originalAmount} /><Field label="สกุลเงิน" name="originalCurrency" defaultValue={bill?.originalCurrency || "USD"} maxLength={3} /></div>}
+      {!bill && yearly && <CheckRow checked={reserve} onChange={setReserve}>ทยอยเก็บเดือนละ 1/12</CheckRow>}
+      {!bill && yearly && reserve && <SelectField label="เก็บไว้ในบัญชี" name="reserveInAccountId" defaultValue={primary?.id} options={money.map((a) => ({ value: a.id, label: a.name }))} />}
+      {bill && <p className="text-sm text-soft">มีผลกับงวดที่ยังไม่จ่าย รายการที่จ่ายไปแล้วไม่เปลี่ยน</p>}
+    </ActionForm>
+  );
+}
+
+export function BillsView({ due, bills, accounts, today }: { due: DueBill[]; bills: BillItem[]; accounts: BillAccount[]; today: string }) {
+  const [editing, setEditing] = useState<BillItem | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [run, pending] = useAction();
-  const yearly = frequency === "YEARLY";
   const unpaid = due.filter((b) => !b.paid).reduce((s, b) => s + b.amount, 0);
-  const money = accounts.filter((a) => a.type !== "CARD");
   return (
     <div className="grid items-start gap-[18px] min-[801px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
       <div className="grid gap-[18px]">
@@ -43,7 +71,10 @@ export function BillsView({ due, bills, accounts, today }: { due: DueBill[]; bil
               <Row key={b.id}>
                 <RowText title={b.name}>{b.frequency === "YEARLY" ? `ทุกปี วันที่ ${b.dueDay} ${MONTH_OPTIONS[(b.dueMonth ?? 1) - 1].label}` : `ทุกเดือน วันที่ ${b.dueDay}`}, {b.accountLabel}</RowText>
                 <b>{formatBaht(b.amount)}</b>
-                <Button variant="ghost" size="icon" className="-mr-2.5" aria-label={`เลิกบิล ${b.name}`} disabled={pending} onClick={() => run(endBill, { id: b.id }, { toast: `เลิกบิล ${b.name} แล้ว` })}><X /></Button>
+                <div className="-mr-2.5 flex">
+                  <Button variant="ghost" size="icon" aria-label={`แก้ไขบิล ${b.name}`} onClick={() => setEditing(b)}><Pencil className="size-[18px]" /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`เลิกบิล ${b.name}`} disabled={pending} onClick={() => run(endBill, { id: b.id }, { toast: `เลิกบิล ${b.name} แล้ว` })}><X /></Button>
+                </div>
               </Row>
             ))}
           </Rows>
@@ -51,18 +82,9 @@ export function BillsView({ due, bills, accounts, today }: { due: DueBill[]; bil
       </div>
       <Card className="grid gap-3.5">
         <h2>เพิ่มบิลประจำ</h2>
-        <ActionForm key={formKey} action={addBill} submit="เพิ่มบิล" toast="เพิ่มบิลแล้ว" onDone={() => { setFormKey((k) => k + 1); setFrequency("MONTHLY"); setForeign(false); }} extra={{ frequency }}>
-          <Field label="ชื่อบิล" name="name" maxLength={40} />
-          <Segments label="จ่ายบ่อยแค่ไหน" value={frequency} onChange={setFrequency} options={[{ value: "MONTHLY", label: "รายเดือน" }, { value: "YEARLY", label: "รายปี" }]} />
-          <Money label={foreign ? "ยอดประมาณเป็นบาท" : "ยอดเงิน"} name="amount" />
-          <div className="grid grid-cols-2 gap-2.5"><SelectField label="ครบกำหนดวันที่" name="dueDay" options={days} />{yearly && <SelectField label="เดือน" name="dueMonth" options={MONTH_OPTIONS} />}</div>
-          <SelectField label="จ่ายด้วย" name="accountId" options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
-          <CheckRow checked={foreign} onChange={setForeign}>คิดเงินเป็นสกุลต่างประเทศ</CheckRow>
-          {foreign && <div className="grid grid-cols-2 gap-2.5"><Field label="ยอดเดิม" name="originalAmount" inputMode="decimal" /><Field label="สกุลเงิน" name="originalCurrency" defaultValue="USD" maxLength={3} /></div>}
-          {yearly && <CheckRow checked={reserve} onChange={setReserve}>ทยอยเก็บเดือนละ 1/12</CheckRow>}
-          {yearly && reserve && <SelectField label="เก็บไว้ในบัญชี" name="reserveInAccountId" options={money.map((a) => ({ value: a.id, label: a.name }))} />}
-        </ActionForm>
+        <BillForm key={formKey} accounts={accounts} onDone={() => setFormKey((k) => k + 1)} />
       </Card>
+      {editing && <Modal title="แก้ไขบิล" onClose={() => setEditing(null)}><BillForm bill={editing} accounts={accounts} onDone={() => setEditing(null)} onCancel={() => setEditing(null)} /></Modal>}
     </div>
   );
 }

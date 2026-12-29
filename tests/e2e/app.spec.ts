@@ -143,6 +143,20 @@ test("บิล กระเป๋า บัญชี และจ่ายบ�
   await nav(page, "หน้าแรก");
   await expect(available(page)).toHaveText("16,400");
 
+  await nav(page, "บิล");
+  await page.getByRole("button", { name: "แก้ไขบิล ค่าเน็ต" }).click();
+  const edit = page.getByRole("dialog");
+  await expect(edit.getByLabel("ยอดเงิน")).toHaveValue("600");
+  await edit.getByLabel("ชื่อบิล").fill("เน็ตบ้าน");
+  await edit.getByLabel("ยอดเงิน").fill("700");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/edit.png` });
+  await edit.getByRole("button", { name: "บันทึก" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "เลิกบิล เน็ตบ้าน" })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bills.png` });
+  await nav(page, "หน้าแรก");
+  await expect(available(page)).toHaveText("16,400"); // งวดที่จ่ายแล้วไม่เปลี่ยน
+
   await nav(page, "กระเป๋า");
   await page.getByRole("button", { name: "สร้างกระเป๋าใหม่" }).click();
   await page.getByLabel("ชื่อกระเป๋า").fill("เที่ยว");
@@ -166,6 +180,57 @@ test("บิล กระเป๋า บัญชี และจ่ายบ�
   await page.getByLabel("ยอดเงินตอนนี้").fill("16000");
   await page.getByRole("button", { name: "ปรับยอด", exact: true }).click();
   await expect(available(page)).toHaveText("14,000");
+});
+
+test("ตั้งบัญชีหลักครั้งเดียว บิลใช้บัญชีนั้น เว้นแต่เลือกบัตร", async ({ page }) => {
+  await start(page);
+  await nav(page, "บัญชี");
+  await page.getByRole("button", { name: "เพิ่มบัญชีหรือบัตร" }).click();
+  await page.getByLabel("ชื่อเล่น ไม่ต้องใส่เลขบัญชี").fill("บัญชีจ่ายบิล");
+  await page.getByLabel("ยอดเงินตอนนี้").fill("5000");
+  await page.getByRole("button", { name: "เพิ่มบัญชี", exact: true }).click();
+  await page.getByRole("button", { name: "ตั้ง บัญชีจ่ายบิล เป็นบัญชีหลัก" }).click();
+  await expect(page.getByRole("button", { name: "ตั้ง บัญชีจ่ายบิล เป็นบัญชีหลัก" })).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/primary.png` });
+  await nav(page, "บิล");
+  await expect(page.getByText("จ่ายจากบัญชีหลัก (บัญชีจ่ายบิล)")).toBeVisible();
+  await page.getByLabel("ชื่อบิล").fill("ค่าน้ำ");
+  await page.getByLabel("ยอดเงิน").fill("200");
+  await page.getByRole("button", { name: "เพิ่มบิล" }).click();
+  await expect(page.getByRole("button", { name: "เลิกบิล ค่าน้ำ" })).toBeVisible();
+  await expect(page.getByText("ทุกเดือน วันที่ 1, บัญชีจ่ายบิล")).toBeVisible();
+  await page.getByRole("button", { name: "แก้ไขบิล ค่าน้ำ" }).click();
+  const edit = page.getByRole("dialog");
+  await edit.getByLabel("จ่ายด้วยบัตรหรือบัญชีอื่น").click();
+  await expect(edit.getByText("จ่ายจากบัญชีหลัก")).toHaveCount(0);
+  const card = await edit.getByRole("combobox", { name: "จ่ายด้วย" }).innerText();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/primary-bill.png` });
+  await edit.getByRole("button", { name: "บันทึก" }).click();
+  await expect(page.getByText(`ทุกเดือน วันที่ 1, ${card}`)).toBeVisible();
+  expect(card).toContain("บัตร");
+
+  await page.goto("/settings");
+  const primary = page.getByRole("combobox", { name: "บัญชีหลัก" });
+  await expect(primary).toHaveText("บัญชีจ่ายบิล");
+  await pick(page, "บัญชีหลัก", "บัญชีเงินเดือน");
+  await expect(primary).toHaveText("บัญชีเงินเดือน");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/primary-settings.png`, fullPage: true });
+  await page.reload();
+  await expect(primary).toHaveText("บัญชีเงินเดือน");
+});
+
+test("สีและคำบอกระดับเงิน เปลี่ยนตามที่เหลือ", async ({ page }) => {
+  await start(page, "1000", "");
+  const level = page.getByTestId("level");
+  await expect(level).toContainText("เหลือเกินครึ่ง");
+  for (const [amount, text, left] of [["550", "เริ่มน้อยแล้ว", "45%"], ["300", "ใกล้หมดแล้ว", "15%"], ["150", "หมดแล้ว", ""]]) {
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/level-${left || "0"}-before.png` });
+    await page.getByLabel("จำนวนเงิน").fill(amount);
+    await page.keyboard.press("Enter");
+    await expect(level).toContainText(text);
+    await expect(level).toContainText(left);
+  }
+  if (process.env.SHOTS) { await page.waitForTimeout(5000); await page.screenshot({ path: `${process.env.SHOTS}/level-end.png` }); }
 });
 
 test("เงินหมดเปลี่ยนทั้งจอ และเงินเดือนเข้าเริ่มรอบใหม่", async ({ page }) => {
@@ -210,6 +275,8 @@ test("ภาษีคำนวณสดและตั้งค่าได้",
   await expect(page.locator(".scene")).toHaveAttribute("style", /blob:/);
 
   const avatar = page.getByRole("main").locator("[data-slot=avatar-image]").last();
+  // หลัง reload ช่องเลือกไฟล์ขึ้นมาก่อนที่ React จะต่อปุ่มเสร็จ รอให้พร้อมก่อน ไม่งั้นไฟล์ที่ใส่เร็วเกินคนจริงจะหาย
+  await expect.poll(() => page.getByLabel("เลือกรูปโปรไฟล์").evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps")))).toBe(true);
   await page.getByLabel("เลือกรูปโปรไฟล์").setInputFiles("public/icon.png");
   await expect(page.getByText("เปลี่ยนรูปโปรไฟล์แล้ว")).toBeVisible();
   await expect(avatar).toBeVisible();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { addAccount, closeAccount, editAccount, removeTransaction, syncBalance, transfer } from "@/app/actions";
+import { addAccount, closeAccount, editAccount, removeTransaction, setPrimaryAccount, syncBalance, transfer } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { formatBaht } from "@/domain/money";
 import { ACCOUNT_TYPES, plain } from "@/lib/labels";
@@ -75,7 +75,7 @@ export function AccountsView({ accounts }: { accounts: AccountView[] }) {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-[18px]">
         {accounts.map((a) => (
           <Card key={a.id} className="flex min-h-[214px] flex-col gap-3.5">
-            <div><h2>{a.name}</h2><span className="text-sm text-soft">{ACCOUNT_TYPES[a.type]}{a.type === "CARD" && ` ตัดรอบวันที่ ${a.statementDay} จ่ายวันที่ ${a.dueDay}`}</span></div>
+            <div><div className="flex items-start justify-between gap-2.5"><h2>{a.name}</h2>{a.isPrimary && <span className="flex-none rounded-full bg-lime px-3 py-0.5 text-sm font-semibold text-ink">บัญชีหลัก</span>}</div><span className="text-sm text-soft">{ACCOUNT_TYPES[a.type]}{a.type === "CARD" && ` ตัดรอบวันที่ ${a.statementDay} จ่ายวันที่ ${a.dueDay}`}</span></div>
             <div>
               <div className={cn("text-[38px] leading-tight font-semibold tracking-tight", a.type !== "CARD" && !a.isSpendable && "text-soft")}>{formatBaht(a.type === "CARD" ? -a.balance : a.balance)}</div>
               <span className="text-sm text-soft">{a.type === "CARD" ? "ยอดที่ยังไม่จ่าย" : "ยอดเงิน"}</span>
@@ -85,6 +85,7 @@ export function AccountsView({ accounts }: { accounts: AccountView[] }) {
               {a.type === "CARD" && a.balance < 0 && <Button variant="secondary" onClick={() => setOpen({ kind: "pay", id: a.id })}>จ่ายบัตรใบนี้</Button>}
               <Button variant="secondary" onClick={() => setOpen({ kind: "sync", id: a.id })}>ปรับยอด</Button>
               <Button variant="secondary" onClick={() => setOpen({ kind: "edit", id: a.id })}>แก้ไข</Button>
+              {a.type !== "CARD" && !a.isPrimary && <Button variant="secondary" disabled={pending} aria-label={`ตั้ง ${a.name} เป็นบัญชีหลัก`} onClick={() => run(setPrimaryAccount, { id: a.id }, { toast: `บิลที่ไม่ได้เลือกบัญชีจะจ่ายจาก ${a.name}` })}>ตั้งเป็นบัญชีหลัก</Button>}
             </div>
           </Card>
         ))}
