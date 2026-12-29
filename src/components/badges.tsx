@@ -101,3 +101,28 @@ function ShelfPicker({ earned, shelf, onClose }: { earned: Badge[]; shelf: strin
     </>
   );
 }
+
+/** Badge ที่ได้แล้ว กดดูเฉลยว่าได้มาเพราะอะไร */
+export function EarnedBadge({ badge, on, how }: { badge: Badge; on: string; how: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="grid cursor-pointer content-start justify-items-center gap-1.5 rounded-[18px] text-center transition-transform hover:scale-[1.03] motion-reduce:transition-none">
+        <BadgeImage badge={badge} className="max-w-[196px]" />
+        <b>{badge.name}</b>
+        <small className="text-sm text-soft">ได้เมื่อ {on}</small>
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent aria-describedby={undefined} className="max-w-[360px] justify-items-center gap-3 text-center">
+          <BadgeImage badge={badge} className="max-w-[245px] drop-shadow-[0_14px_30px_rgba(118,185,0,.45)]" />
+          <DialogTitle className="w-full pr-0 text-center text-[26px]">{badge.name}</DialogTitle>
+          <div className="w-full rounded-[18px] bg-black/25 p-4">
+            <p className="text-sm text-soft">ได้มาเพราะ</p>
+            <p className="text-lg font-semibold">{how}</p>
+          </div>
+          <p className="text-sm text-soft">ได้เมื่อ {on}</p>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

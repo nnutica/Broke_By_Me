@@ -516,6 +516,15 @@ test("ปลดล็อก Badge ขึ้น popup ครั้งเดีย
   await expect(page.getByText("ได้แล้ว 1 จาก 31")).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "ก้าวแรกสู่ความจน" })).toContainText("ได้เมื่อ");
   await expect(page.getByRole("listitem").filter({ hasText: "มาม่ามิชลิน" })).toContainText("ยังไม่ได้");
+  // เฉลยเฉพาะอันที่ได้แล้ว อันที่ยังไม่ได้ต้องไม่ถูกส่งมาถึงเครื่องผู้ใช้เลย
+  await page.getByRole("button", { name: /ก้าวแรกสู่ความจน/ }).click();
+  await expect(page.getByRole("dialog", { name: "ก้าวแรกสู่ความจน" })).toContainText("จดรายจ่ายครั้งแรก");
+  await shot("badge-how");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const html = await (await page.request.get("/achievements")).text();
+  expect(html).toContain("จดรายจ่ายครั้งแรก");
+  for (const hidden of ["ต่ำกว่า 50 บาท", "จดกาแฟหรือชา", "ตั้งกระเป๋าชื่อ"]) expect(html).not.toContain(hidden);
   await expect(page.getByText("??????")).toHaveCount(2);
   await expect(page.getByText("หมูแดงมาแว้ว")).toHaveCount(0);
   for (const img of await page.locator("main li img").all()) await img.scrollIntoViewIfNeeded();

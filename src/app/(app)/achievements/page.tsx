@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { BadgeImage } from "@/components/badges";
+import { BadgeImage, EarnedBadge } from "@/components/badges";
 import { Card } from "@/components/glass";
 import { CardHead } from "@/components/layout";
 import { PageTop } from "@/components/page-top";
 import { thaiDay } from "@/domain/cycle";
 import { BADGES, isSecret } from "@/lib/badges";
 import { listEarned } from "@/server/achievements";
+import { CONDITIONS } from "@/server/badge-conditions";
 import { requireProfile } from "@/server/session";
 
 export const metadata: Metadata = { title: "Achievement" };
@@ -25,10 +26,14 @@ export default async function AchievementsPage() {
             {badges.map((b) => {
               const on = earned.get(b.id);
               return (
-                <li key={b.id} className="grid content-start justify-items-center gap-1.5 text-center">
-                  <BadgeImage badge={b} locked={!on} className="max-w-[196px]" />
-                  <b className={on ? undefined : "font-medium text-soft"}>{!on && isSecret(b) ? "??????" : b.name}</b>
-                  <small className={on ? "text-sm text-soft" : "sr-only"}>{on ? `ได้เมื่อ ${thaiDay(on)}` : "ยังไม่ได้"}</small>
+                <li key={b.id} className="grid">
+                  {on ? <EarnedBadge badge={b} on={thaiDay(on)} how={CONDITIONS[b.id]} /> : (
+                    <div className="grid content-start justify-items-center gap-1.5 text-center">
+                      <BadgeImage badge={b} locked className="max-w-[196px]" />
+                      <b className="font-medium text-soft">{isSecret(b) ? "??????" : b.name}</b>
+                      <small className="sr-only">ยังไม่ได้</small>
+                    </div>
+                  )}
                 </li>
               );
             })}
