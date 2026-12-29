@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
+import { AboutLink } from "@/components/about-link";
 import { ErrorText } from "@/components/glass";
 import { SoloPage } from "@/components/solo-page";
 import { googleReady } from "@/server/auth";
@@ -21,6 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       {error && <ErrorText>{error === "unable_to_create_user" && inviteOnly() ? "อีเมลนี้ยังไม่ได้รับเชิญ ขอให้เจ้าของแอพเพิ่มให้ก่อน" : "เข้าใช้งานไม่สำเร็จ ลองอีกครั้ง"}</ErrorText>}
       <LoginForm google={google} />
       <p className="text-sm text-soft">{inviteOnly() ? "เข้าได้เฉพาะคนที่ได้รับเชิญ" : google ? "มาครั้งแรกให้เข้าด้วย Google" : "ขอลิงก์เข้าใช้ครั้งแรกจากเจ้าของแอพ"}</p>
+      <AboutLink />
     </SoloPage>
   );
 }

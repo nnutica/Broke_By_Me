@@ -219,6 +219,28 @@ test("ตั้งบัญชีหลักครั้งเดียว บ�
   await expect(primary).toHaveText("บัญชีเงินเดือน");
 });
 
+test("หน้า About อ่านได้โดยไม่ต้อง login", async ({ context, page }) => {
+  await context.clearCookies();
+  await page.goto("/login");
+  await page.getByRole("link", { name: /About This App v\d/ }).click();
+  await expect(page.getByRole("heading", { name: "About This App" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Nitinat/ })).toBeVisible();
+  await expect(page.getByText("จดด่วนบนมือถือ")).toBeVisible();
+  await page.getByRole("button", { name: "แจ้งเลย กูไม่แก้" }).click();
+  await expect(page.getByText("ก็บอกแล้วไงว่าไม่แก้")).toBeVisible();
+  if (process.env.SHOTS) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: `${process.env.SHOTS}/about-top.png` });
+    await page.mouse.wheel(0, 760);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${process.env.SHOTS}/about-scroll.png` });
+  }
+  await page.goto("/about");
+  await page.getByRole("link", { name: "กลับไปเข้าใช้งาน" }).click();
+  await expect(page).toHaveURL(/login/);
+});
+
 test("สีและคำบอกระดับเงิน เปลี่ยนตามที่เหลือ", async ({ page }) => {
   await start(page, "1000", "");
   const level = page.getByTestId("level");

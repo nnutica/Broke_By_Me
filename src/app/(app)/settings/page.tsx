@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AboutLink } from "@/components/about-link";
 import { Card } from "@/components/glass";
 import { CardHead, Row, RowText, Rows } from "@/components/layout";
 import { PageTop } from "@/components/page-top";
@@ -36,6 +37,7 @@ export default async function SettingsPage() {
         <LookCard background={p.background} tint={p.glassTint} reduceEffects={p.reduceEffects} />
         <DangerCard />
       </div>
+      <AboutLink />
     </>
   );
 }
