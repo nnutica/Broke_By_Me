@@ -21,7 +21,7 @@ export function DueBills({ bills, today, accounts, empty }: { bills: DueBill[]; 
     const which = { billId: b.billId, dueDate: b.dueDate };
     if (b.paid) run(unpayBill, which, { toast: `ยกเลิกการจ่าย ${b.name}` });
     else if (b.original) setExact(b); // สกุลเงินต่างประเทศ ต้องใส่ยอดบาทที่ถูกตัดจริง
-    else run(payBill, which, { toast: `จ่าย ${b.name} แล้ว`, undo: () => () => unpayBill(which) });
+    else run(payBill, which, { toast: b.installment && b.installment.no === b.installment.of ? `จ่าย ${b.name} งวดสุดท้ายแล้ว` : `จ่าย ${b.name} แล้ว`, undo: () => () => unpayBill(which) });
   };
   return (
     <>
@@ -29,7 +29,7 @@ export function DueBills({ bills, today, accounts, empty }: { bills: DueBill[]; 
         <Row key={b.billId + b.dueDate}>
           <button aria-pressed={b.paid} disabled={pending} aria-label={`จ่าย ${b.name} แล้ว`} onClick={() => toggle(b)} className={cn("grid size-11 flex-none cursor-pointer place-items-center rounded-full", b.paid ? "bg-lime text-ink" : "bg-black/25 text-transparent inset-ring-[1.5px] inset-ring-white/55 hover:text-white/60")}><Check className="size-5" /></button>
           <RowText title={<span className={cn(b.paid && "line-through opacity-75")}>{b.name}</span>}>
-            {!b.paid && b.dueDate < today ? <span className="text-destructive">เลยกำหนด {thaiDay(b.dueDate)}</span> : thaiDay(b.dueDate)}, {b.accountLabel}{b.reserved > 0 && `, เก็บไว้แล้ว ${formatBaht(b.reserved)}`}{b.original && `, ${b.original}`}
+            {!b.paid && b.dueDate < today ? <span className="text-destructive">เลยกำหนด {thaiDay(b.dueDate)}</span> : thaiDay(b.dueDate)}, {b.accountLabel}{b.installment && `, งวด ${b.installment.no}/${b.installment.of}`}{b.reserved > 0 && `, เก็บไว้แล้ว ${formatBaht(b.reserved)}`}{b.original && `, ${b.original}`}
           </RowText>
           <b>{b.original && !b.paid && "≈ "}{formatBaht(b.amount)}</b>
           {!b.paid && <Button variant="ghost" size="icon" className="-mr-2.5" aria-label={`จ่าย ${b.name} ด้วยยอดอื่น`} onClick={() => setExact(b)}><Pencil className="size-[18px]" /></Button>}

@@ -8,16 +8,15 @@ import { fromDate, num, toDate } from "./convert";
 import { currentCycle } from "./cycles";
 import { db } from "./db";
 import { listPockets } from "./pockets";
-import { frequentItems, listTransactions } from "./transactions";
+import { frequentItems } from "./transactions";
 
 export async function getDashboard(userId: string, today: LocalDate = todayBangkok()) {
   const cycle = await currentCycle(userId);
   const since = [cycle.startDate, addDays(today, -7)].sort()[0];
-  const [accounts, bills, pockets, latest, frequent, rows] = await Promise.all([
+  const [accounts, bills, pockets, frequent, rows] = await Promise.all([
     listAccounts(userId),
     billsUntil(userId, cycle.nextPayDate, cycle.startDate),
     listPockets(userId, cycle.startDate),
-    listTransactions(userId, { take: 6 }),
     frequentItems(userId),
     db.transaction.findMany({
       where: { userId, deletedAt: null, type: { in: ["EXPENSE", "REFUND"] }, occurredOn: { gte: toDate(since), lte: toDate(today) } },
@@ -54,7 +53,6 @@ export async function getDashboard(userId: string, today: LocalDate = todayBangk
     spent,
     level: moneyLevel(spendable.available, spent, ahead.enough && ahead.runsOutInDays !== null),
     frequent,
-    latest: latest.items,
     spendByDay,
     history: balanceHistory(spendable.available, spendByDay),
     forecast: ahead,

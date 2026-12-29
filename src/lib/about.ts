@@ -9,15 +9,14 @@ export const DEV = {
 
 /** เรียงตามลำดับที่จะทำ done = ขีดฆ่า เก็บไว้แค่ 3-5 อันล่าสุด */
 export const ROADMAP: { text: string; done?: boolean }[] = [
-  { text: "แก้ไขบิลได้", done: true },
-  { text: "สีบอกอาการกระเป๋า", done: true },
   { text: "ตั้งบัญชีหลัก", done: true },
   { text: "จดด่วนบนมือถือ", done: true },
   { text: "บิลเงินต่างประเทศ", done: true },
+  { text: "Achievement Collection", done: true },
+  { text: "ผ่อน 0%", done: true },
   { text: "Noti" },
   { text: "เลือกธีมได้" },
-  { text: "ผ่อน 0%" },
-  { text: "Achievement Collection" },
+  { text: "Sandbox ลองเปลี่ยนแล้วจะเหลือเท่าไหร่" },
   { text: "ใบชันสูตรกระเป๋าตัง" },
   { text: "กระเป๋าร่วม" },
   { text: "พอร์ตหุ้น" },

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, LogOut, Settings } from "lucide-react";
+import { ChevronDown, LogOut, Settings, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -32,6 +32,7 @@ export function UserMenu({ name, avatarId }: { name: string; avatarId: string | 
           <ChevronDown className="size-4 flex-none text-soft transition-transform group-data-[state=open]:rotate-180" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild><Link href="/achievements"><Trophy />Achievement</Link></DropdownMenuItem>
           <DropdownMenuItem asChild><Link href="/settings"><Settings />ตั้งค่า</Link></DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setLeaving(true)}><LogOut />ออกจากระบบ</DropdownMenuItem>
         </DropdownMenuContent>

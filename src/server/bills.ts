@@ -1,5 +1,5 @@
 import { addDays, dayInMonth, todayBangkok, type LocalDate } from "@/domain/cycle";
-import { dueDates } from "@/domain/due";
+import { dueDates, installmentCount } from "@/domain/due";
 import type { Satang } from "@/domain/money";
 import { cleanName, getAccount, primaryAccount } from "./accounts";
 import { big, fromDate, num, toDate } from "./convert";
@@ -18,6 +18,9 @@ export interface NewBill {
   /** ว่าง = จ่ายจากบัญชีหลัก เปลี่ยนบัญชีหลักแล้วบิลตามไปด้วย */
   accountId?: string;
   original?: { amount: string; currency: string };
+  /** ผ่อนเป็นงวด amount คือยอดต่องวด */
+  installments?: number;
+  installmentsPaid?: number;
   /** รายปีเท่านั้น สร้างกระเป๋าล็อกให้ทยอยเก็บเดือนละ 1/12 */
   reserveInAccountId?: string;
 }
@@ -32,12 +35,25 @@ export interface DueBill {
   original: string | null;
   reserved: Satang;
   paid: boolean;
+  installment: { no: number; of: number } | null;
 }
 
 const monthlyShare = (yearly: Satang) => Math.ceil(yearly / 1200) * 100;
 
+const schedule = (b: { frequency: "MONTHLY" | "YEARLY"; dueDay: number; dueMonth: number | null; startsOn: Date; installments: number | null; installmentsPaid: number }) => ({ frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, startsOn: fromDate(b.startsOn), count: installmentCount(b) });
+
+function checkInstallments(total: number, before: number, paidHere = 0) {
+  if (total < 1 || total > 120) throw new RuleError("จำนวนงวดต้องอยู่ระหว่าง 1 ถึง 120");
+  if (before >= total) throw new RuleError("จ่ายไปแล้วต้องน้อยกว่างวดทั้งหมด");
+  if (before + paidHere > total) throw new RuleError(`จ่ายในแอพไปแล้ว ${paidHere} งวด จำนวนงวดทั้งหมดน้อยเกินไป`);
+}
+
 export async function createBill(userId: string, b: NewBill, today: LocalDate = todayBangkok()): Promise<string> {
   if (b.frequency === "YEARLY" && !b.dueMonth) throw new RuleError("เลือกเดือนที่ครบกำหนด");
+  if (b.installments !== undefined) {
+    if (b.frequency !== "MONTHLY") throw new RuleError("ผ่อนได้เฉพาะรายเดือน");
+    checkInstallments(b.installments, b.installmentsPaid ?? 0);
+  }
   return db.$transaction(async (tx) => {
     if (b.accountId) await getAccount(userId, b.accountId, tx);
     const name = cleanName(b.name);
@@ -50,13 +66,13 @@ export async function createBill(userId: string, b: NewBill, today: LocalDate = 
       reservePocketId = p.id;
     }
     const row = await tx.bill.create({
-      data: { userId, name, amountSatang: big(amount), autoRate: b.amount === undefined, frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.frequency === "YEARLY" ? b.dueMonth : null, accountId: b.accountId, originalAmount: b.original?.amount, originalCurrency: b.original?.currency, startsOn: toDate(today), reservePocketId },
+      data: { userId, name, amountSatang: big(amount), autoRate: b.amount === undefined, frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.frequency === "YEARLY" ? b.dueMonth : null, accountId: b.accountId, originalAmount: b.original?.amount, originalCurrency: b.original?.currency, startsOn: toDate(today), reservePocketId, installments: b.installments, installmentsPaid: b.installments === undefined ? 0 : b.installmentsPaid },
     });
     return row.id;
   });
 }
 
-export interface BillEdit { name: string; amount?: Satang; dueDay: number; dueMonth?: number; accountId?: string; original?: { amount: string; currency: string } }
+export interface BillEdit { name: string; amount?: Satang; dueDay: number; dueMonth?: number; accountId?: string; original?: { amount: string; currency: string }; installments?: number; installmentsPaid?: number }
 
 /** แก้บิลที่มีอยู่ รายการที่จ่ายไปแล้วไม่เปลี่ยน เปลี่ยนรายเดือนเป็นรายปีไม่ได้ ให้เพิ่มบิลใหม่ */
 export async function editBill(userId: string, id: string, e: BillEdit, today: LocalDate = todayBangkok()) {
@@ -64,6 +80,9 @@ export async function editBill(userId: string, id: string, e: BillEdit, today: L
     const b = await own(userId, id, tx);
     if (b.endedAt) throw new NotFoundError();
     if (e.accountId) await getAccount(userId, e.accountId, tx);
+    // เปลี่ยนบิลธรรมดาเป็นผ่อน หรือกลับกันไม่ได้ ให้เพิ่มบิลใหม่
+    const plan = b.installments === null ? {} : { installments: e.installments ?? b.installments, installmentsPaid: e.installmentsPaid ?? b.installmentsPaid };
+    if (plan.installments) checkInstallments(plan.installments, plan.installmentsPaid, await tx.billPayment.count({ where: { billId: id, transaction: { deletedAt: null } } }));
     const yearly = b.frequency === "YEARLY";
     if (yearly && !e.dueMonth) throw new RuleError("เลือกเดือนที่ครบกำหนด");
     const dueMonth = yearly ? e.dueMonth! : null;
@@ -82,7 +101,7 @@ export async function editBill(userId: string, id: string, e: BillEdit, today: L
       const [first] = dueDates({ frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, startsOn }, startsOn, addDays(startsOn, 400));
       startsOn = first <= today || payments.some((p) => !p.transaction.deletedAt) ? moved(first) : today;
     }
-    await tx.bill.update({ where: { id }, data: { name, amountSatang: big(amount), autoRate: e.amount === undefined, startsOn: toDate(startsOn), dueDay: e.dueDay, dueMonth, accountId: e.accountId ?? null, originalAmount: e.original?.amount ?? null, originalCurrency: e.original?.currency ?? null } });
+    await tx.bill.update({ where: { id }, data: { ...plan, name, amountSatang: big(amount), autoRate: e.amount === undefined, startsOn: toDate(startsOn), dueDay: e.dueDay, dueMonth, accountId: e.accountId ?? null, originalAmount: e.original?.amount ?? null, originalCurrency: e.original?.currency ?? null } });
     if (b.reservePocketId) await tx.pocket.update({ where: { id: b.reservePocketId }, data: { name, targetSatang: big(amount), planPerCycleSatang: big(monthlyShare(amount)) } });
   });
 }
@@ -98,9 +117,18 @@ export async function endBill(userId: string, id: string) {
   await db.bill.update({ where: { id }, data: { endedAt: new Date() } });
 }
 
+/** left = งวดที่ยังไม่จ่าย เป็น 0 คือผ่อนครบแล้ว */
+function planView(b: Parameters<typeof schedule>[0], paidHere: number) {
+  if (b.installments === null) return null;
+  const s = schedule(b);
+  const last = dueDates(s, s.startsOn, addDays(s.startsOn, 31 * (b.installments + 2))).at(-1)!;
+  return { of: b.installments, before: b.installmentsPaid, left: Math.max(0, b.installments - b.installmentsPaid - paidHere), last };
+}
+
+/** ไม่รวมที่ผ่อนครบแล้ว */
 export async function listBills(userId: string) {
-  const [rows, primary] = await Promise.all([db.bill.findMany({ where: { userId, endedAt: null }, include: { account: { select: { name: true } } }, orderBy: [{ frequency: "asc" }, { dueDay: "asc" }] }), primaryAccount(userId)]);
-  return rows.map((b) => ({ id: b.id, name: b.name, amount: num(b.amountSatang), frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, accountId: b.accountId, accountLabel: b.account?.name ?? primary.name, originalAmount: b.originalAmount?.toString() ?? "", originalCurrency: b.originalCurrency ?? "", autoRate: b.autoRate }));
+  const [rows, primary] = await Promise.all([db.bill.findMany({ where: { userId, endedAt: null }, include: { account: { select: { name: true } }, _count: { select: { payments: { where: { transaction: { deletedAt: null } } } } } }, orderBy: [{ frequency: "asc" }, { dueDay: "asc" }] }), primaryAccount(userId)]);
+  return rows.map((b) => ({ id: b.id, plan: planView(b, b._count.payments), name: b.name, amount: num(b.amountSatang), frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, accountId: b.accountId, accountLabel: b.account?.name ?? primary.name, originalAmount: b.originalAmount?.toString() ?? "", originalCurrency: b.originalCurrency ?? "", autoRate: b.autoRate })).filter((b) => b.plan?.left !== 0);
 }
 
 /** ทุกงวดตั้งแต่เริ่มบิลจนถึงก่อน to งวดที่จ่ายแล้วคืนเฉพาะที่ครบกำหนดตั้งแต่ paidSince */
@@ -112,16 +140,16 @@ export async function billsUntil(userId: string, to: LocalDate, paidSince: Local
   const out: DueBill[] = [];
   for (const b of bills) {
     const account = b.account ?? primary;
-    const startsOn = fromDate(b.startsOn);
+    const s = schedule(b);
     const paid = new Map(b.payments.map((p) => [fromDate(p.dueDate), num(p.transaction.amountSatang)]));
     let reserved = b.reservePocketId ? await pocketHeld(b.reservePocketId, db) : 0;
-    for (const dueDate of dueDates({ frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, startsOn }, startsOn, to)) {
+    for (const [i, dueDate] of dueDates(s, s.startsOn, to).entries()) {
       const paidAmount = paid.get(dueDate);
       if (paidAmount !== undefined && dueDate < paidSince) continue;
       const amount = paidAmount ?? num(b.amountSatang);
       const use = paidAmount === undefined ? Math.min(reserved, amount) : 0;
       reserved -= use;
-      out.push({ billId: b.id, name: b.name, amount, dueDate, accountId: account.id, accountLabel: account.name, original: b.originalAmount && b.originalCurrency ? `${b.originalAmount} ${b.originalCurrency}` : null, reserved: use, paid: paidAmount !== undefined });
+      out.push({ billId: b.id, name: b.name, amount, dueDate, accountId: account.id, accountLabel: account.name, original: b.originalAmount && b.originalCurrency ? `${b.originalAmount} ${b.originalCurrency}` : null, reserved: use, paid: paidAmount !== undefined, installment: b.installments === null ? null : { no: b.installmentsPaid + i + 1, of: b.installments } });
     }
   }
   return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name));
@@ -132,8 +160,7 @@ export async function payBill(userId: string, billId: string, dueDate: LocalDate
   try {
     await db.$transaction(async (tx) => {
       const b = await own(userId, billId, tx);
-      const schedule = { frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, startsOn: fromDate(b.startsOn) };
-      if (!dueDates(schedule, dueDate, addDays(dueDate, 1)).includes(dueDate)) throw new NotFoundError();
+      if (!dueDates(schedule(b), dueDate, addDays(dueDate, 1)).includes(dueDate)) throw new NotFoundError();
       const old = await tx.billPayment.findUnique({ where: { billId_dueDate: { billId, dueDate: toDate(dueDate) } }, include: { transaction: true } });
       if (old && !old.transaction.deletedAt) return;
       if (old) await tx.billPayment.delete({ where: { id: old.id } });

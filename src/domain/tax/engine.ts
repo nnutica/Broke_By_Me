@@ -35,24 +35,27 @@ export function computeTax(input: TaxInput, rules: TaxRules): TaxResult {
   const deductions: TaxResult["deductions"] = [];
   let total = rules.personal;
 
+  const salary = sum(input.incomes, (i) => (i.section === 1 ? i.gross : 0));
+
   for (const d of rules.deductions.filter((d) => !d.donation)) {
     const asked = input.deductions[d.id] ?? 0;
-    let used = Math.min(asked, d.max ?? Infinity, d.pctOfIncome === undefined ? Infinity : pct(gross, d.pctOfIncome));
-    if (d.group) {
-      used = Math.min(used, room.get(d.group) ?? 0);
-      room.set(d.group, (room.get(d.group) ?? 0) - used);
-    }
-    total += used;
-    deductions.push({ id: d.id, label: d.label, asked, used });
+    const spare = d.fillsFirst ? (room.get(d.fillsFirst) ?? 0) : 0;
+    const first = Math.min(asked, spare);
+    if (d.fillsFirst) room.set(d.fillsFirst, spare - first);
+    const own = Math.min(d.max ?? Infinity, d.pctOfIncome === undefined ? Infinity : pct(d.ofSalary ? salary : gross, d.pctOfIncome));
+    const rest = Math.min(asked - first, own, d.group ? (room.get(d.group) ?? 0) : Infinity);
+    if (d.group) room.set(d.group, (room.get(d.group) ?? 0) - rest);
+    total += first + rest;
+    deductions.push({ id: d.id, label: d.label, asked, used: first + rest, limit: own === Infinity ? null : spare + own });
   }
 
-  let donationRoom = pct(Math.max(0, gross - expense - total), rules.donationPct);
-  for (const d of rules.deductions.filter((d) => d.donation)) {
+  // แบบ ภ.ง.ด.91 ก. ข้อ 7-10
+  for (const d of rules.deductions.filter((d) => d.donation).sort((a, b) => b.donation! - a.donation!)) {
     const asked = input.deductions[d.id] ?? 0;
-    const used = Math.min(asked * d.donation!, donationRoom);
-    donationRoom -= used;
+    const limit = pct(Math.max(0, gross - expense - total), rules.donationPct);
+    const used = Math.min(asked * d.donation!, limit);
     total += used;
-    deductions.push({ id: d.id, label: d.label, asked, used });
+    deductions.push({ id: d.id, label: d.label, asked, used, limit });
   }
 
   const net = Math.max(0, gross - expense - total);

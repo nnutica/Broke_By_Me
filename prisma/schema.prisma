@@ -35,6 +35,7 @@ model User {
   pockets       Pocket[]
   necessity     NecessityRule[]
   taxYears      TaxYear[]
+  earnedBadges  EarnedBadge[]
 }
 
 model Session {
@@ -122,8 +123,21 @@ model PayCycle {
   startDate   DateTime  @db.Date
   nextPayDate DateTime  @db.Date
   closedAt    DateTime?
+  brokeOn     DateTime? @db.Date // วันแรกของรอบที่เงินหมด ใช้กับ Achievement
 
   @@unique([userId, startDate])
+}
+
+/// เงื่อนไขอยู่ใน src/domain/achievements.ts ได้แล้วไม่ถูกยึดคืน
+model EarnedBadge {
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge    String // id ใน src/lib/badges.ts
+  earnedAt DateTime  @default(now())
+  seenAt   DateTime? // ว่าง = ยังไม่ได้โชว์ popup
+  shelf    Int? // ลำดับที่โชว์หน้าแรก ว่าง = ไม่โชว์
+
+  @@id([userId, badge])
 }
 
 // ---------- เงิน ----------
@@ -243,6 +257,8 @@ model Bill {
   originalCurrency String?
   autoRate         Boolean       @default(false) // แอพคิดยอดบาทจากเรทล่าสุดให้
   startsOn         DateTime      @db.Date
+  installments     Int? // จำนวนงวดทั้งหมดของการผ่อน ว่าง = ไม่มีวันจบ
+  installmentsPaid Int           @default(0) // จ่ายไปแล้วกี่งวดก่อนเริ่มใช้แอพ
   endedAt          DateTime?
   reservePocketId  String?       @unique
   reservePocket    Pocket?       @relation(fields: [reservePocketId], references: [id], onDelete: SetNull)

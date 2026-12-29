@@ -33,6 +33,8 @@ export function notify(message: string, undo?: Undo) {
 }
 
 // ---------- เรียก action
+/** event บน window หลังบันทึกสำเร็จทุกครั้ง */
+export const SAVED = "saved";
 interface RunOptions { toast?: string; undo?: (r: { id?: string }) => Undo | undefined; onDone?: () => void }
 
 /** เรียก server action แล้วแจ้งผล เน็ตหลุดก็ยังบอกผู้ใช้ */
@@ -49,6 +51,7 @@ export function useAction() {
       }
       if (!r) return; // กำลังเปลี่ยนหน้า
       if (!r.ok) return (o.onError ?? notify)(r.error);
+      window.dispatchEvent(new Event(SAVED));
       if (o.toast) notify(o.toast, o.undo?.(r));
       o.onDone?.();
     });

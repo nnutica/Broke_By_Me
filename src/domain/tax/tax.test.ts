@@ -26,10 +26,31 @@ describe("ภาษี 2569", () => {
     expect(used(i, "life_insurance") + used(i, "health_insurance")).toBe(B(100_000));
     expect(used(i, "rmf")).toBe(B(108_000));
   });
-  it("บริจาคไม่เกิน 10%", () => {
+  it("ตรงกับตัวอย่างที่เผยแพร่", () => {
+    // jibijubu.com/blog/file-tax-online-2569: เงินเดือน 70,000 ลดหย่อน 70,500 เทียบกับ 180,500 ต่างกัน 16,500
+    const at70k = (deductions: TaxInput["deductions"]) => computeTax({ incomes: [inc(1, 840_000)], deductions }, R);
+    const before = at70k({ social_security: B(10_500) });
+    const after = at70k({ social_security: B(10_500), life_insurance: B(25_000), parents_health: B(15_000), rmf: B(40_000), parents: B(30_000) });
+    expect([before.totalDeductions, after.totalDeductions]).toEqual([B(70_500), B(180_500)]);
+    expect(before.tax - after.tax).toBe(B(16_500));
+    // thaipbs.or.th/news/content/574802: เงินเดือน 30,000 ต้องลดหย่อนเพิ่มอีก 39,500 ถึงจะไม่เสียภาษี
+    expect(computeTax({ ...main, deductions: { ...main.deductions, rmf: B(39_500) } }, R).tax).toBe(0);
+    expect(computeTax({ ...main, deductions: { ...main.deductions, rmf: B(39_400) } }, R).tax).toBe(B(5));
+  });
+  it("ประกันบำนาญใช้วงเงินประกันชีวิตที่เหลือก่อน", () => {
+    const i = (life: number, pension: number): TaxInput => ({ incomes: [inc(1, 2_000_000)], deductions: { life_insurance: B(life), pension_insurance: B(pension) } });
+    expect(used(i(0, 400_000), "pension_insurance")).toBe(B(300_000));
+    expect(used(i(100_000, 400_000), "pension_insurance")).toBe(B(200_000));
+    expect(used(i(70_000, 50_000), "pension_insurance")).toBe(B(50_000));
+    // ส่วนที่ใช้วงเงินประกันชีวิตไม่กินเพดานกลุ่มเกษียณ
+    expect(used({ ...i(0, 300_000), deductions: { pension_insurance: B(300_000), rmf: B(500_000) } }, "rmf") + used({ ...i(0, 300_000), deductions: { pension_insurance: B(300_000), rmf: B(500_000) } }, "pension_insurance")).toBe(B(600_000));
+  });
+  it("กองทุนสำรองเลี้ยงชีพคิด 15% จากเงินเดือน ไม่รวมงานนอก", () => expect(used({ incomes: [inc(1, 360_000), inc(2, 300_000)], deductions: { provident: B(90_000) } }, "provident")).toBe(B(54_000)));
+  it("ประณีตศิลป์เหมา 60%", () => expect(computeTax({ incomes: [inc(6, 100_000, { subtype: "art" })], deductions: {} }, R).expense).toBe(B(60_000)));
+  it("บริจาค 2 เท่าหักก่อน แต่ละอย่างไม่เกิน 10% ของที่เหลือ", () => {
     const i: TaxInput = { incomes: main.incomes, deductions: { donation: B(50_000), donation_double: B(5_000) } };
     expect(used(i, "donation_double")).toBe(B(10_000));
-    expect(used(i, "donation")).toBe(B(10_000));
+    expect(used(i, "donation")).toBe(B(19_000)); // 10% ของ 200,000 - 10,000
   });
   it("เงินเดือนกับฟรีแลนซ์ใช้เพดาน 100,000 ร่วมกัน", () => expect(computeTax({ incomes: [inc(1, 360_000), inc(2, 300_000)], deductions: {} }, R).expense).toBe(B(100_000)));
   it("เปลี่ยนงานกลางปีได้ผลเท่ากับนายจ้างเดียว", () =>

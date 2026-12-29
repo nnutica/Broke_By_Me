@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { after } from "next/server";
 import { Background, BrokeFlag } from "@/components/background";
 import { Glass } from "@/components/glass";
 import { QuickAdd } from "@/components/quick-add";
 import { buttonVariants } from "@/components/ui/button";
 import { LEVELS } from "@/domain/level";
 import { formatBaht } from "@/domain/money";
+import { checkBadges } from "@/server/achievements";
 import { getDashboard } from "@/server/dashboard";
 import { requireProfile } from "@/server/session";
 
@@ -16,6 +18,7 @@ export const metadata: Metadata = { title: "จดด่วน", manifest: "/qui
 export default async function QuickPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const p = await requireProfile();
   const [d, { type }] = await Promise.all([getDashboard(p.userId), searchParams]);
+  after(() => checkBadges(p.userId)); // หน้านี้ไม่มี popup ไปโชว์ตอนเปิดหน้าอื่น
   const { available, status } = d.spendable;
   return (
     <>

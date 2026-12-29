@@ -56,12 +56,11 @@ export function TaxView({ year, incomes, deductions, accounts }: { year: number;
   };
   const row = (d: TaxRules["deductions"][number]) => {
     const line = r.deductions.find((x) => x.id === d.id)!;
-    const limit = d.max === null ? null : d.pctOfIncome === undefined ? d.max : Math.min(d.max, Math.round((r.gross * d.pctOfIncome) / 100));
     const invalid = typed[d.id] !== undefined && parseBahtOrZero(typed[d.id]) === null;
     const over = line.asked * (d.donation ?? 1) > line.used;
     return (
       <div className={line2} key={d.id}>
-        <label htmlFor={"d-" + d.id}>{d.label}<br /><small className={cn("text-sm", invalid ? "text-destructive" : "text-soft")}>{invalid ? "กรอกเป็นตัวเลข" : over ? `ใช้สิทธิ์ได้ ${baht(line.used)}` : (d.note ?? (limit === null ? "" : `ไม่เกิน ${baht(limit)}`))}</small></label>
+        <label htmlFor={"d-" + d.id}>{d.label}<br /><small className={cn("text-sm", invalid ? "text-destructive" : "text-soft")}>{invalid ? "กรอกเป็นตัวเลข" : over ? `ใช้สิทธิ์ได้ ${baht(line.used)}` : (d.note ?? (line.limit === null || d.donation ? "" : `ไม่เกิน ${baht(line.limit)}`))}</small></label>
         <Input id={"d-" + d.id} className="text-right" inputMode="decimal" autoComplete="off" placeholder="0" value={typed[d.id] ?? (deductions[d.id] ? plain(deductions[d.id]) : "")} onChange={(e) => setTyped((t) => ({ ...t, [d.id]: e.target.value }))} onBlur={() => save(d.id)} aria-invalid={invalid} />
       </div>
     );
@@ -154,6 +153,7 @@ function IncomeForm({ year, rules, income, onClose }: { year: number; rules: Tax
       <div className="grid grid-cols-2 items-end gap-2.5"><Money label="รายได้ทั้งปีก่อนหัก" name="gross" defaultValue={income ? plain(income.gross) : ""} /><Money label="ภาษีที่ถูกหักไว้" name="withheld" placeholder="0" defaultValue={income?.withheld ? plain(income.withheld) : ""} /></div>
       {options.length > 1 && <SelectField label="หักค่าใช้จ่าย" value={picked} onChange={setSubtype} options={options} />}
       {picked === "actual" && <Money label="ค่าใช้จ่ายจริงทั้งปี" name="actualExpense" defaultValue={income?.actualExpense ? plain(income.actualExpense) : ""} />}
+      {section === 4 && <p className="text-sm text-soft">ดอกเบี้ยและเงินปันผลที่ถูกหักภาษีไว้แล้ว เลือกไม่นำมารวมได้ ถ้าไม่รวมก็ไม่ต้องใส่ตรงนี้</p>}
       {section === 1 && <p className="text-sm text-soft">โบนัสใส่เพิ่มเป็นอีกแถวได้ แต่กด “ดึงเงินเดือนใหม่” แล้วแถวเงินเดือนและโบนัสจะถูกแทนที่</p>}
     </ActionForm>
   );

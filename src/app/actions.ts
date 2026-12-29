@@ -13,6 +13,7 @@ import type { Result } from "@/lib/result";
 import { getAuth } from "@/server/auth";
 import { removeAvatar as dropAvatar, saveAvatar as storeAvatar } from "@/server/avatar";
 import * as accounts from "@/server/accounts";
+import { setShelf } from "@/server/achievements";
 import * as bills from "@/server/bills";
 import * as cycles from "@/server/cycles";
 import { NotFoundError, RuleError } from "@/server/errors";
@@ -35,6 +36,7 @@ const type = z.enum(["BANK", "CASH", "CARD"]);
 const key = z.string().min(8).max(80);
 const year = z.coerce.number().int();
 const section = z.coerce.number().int().min(1).max(8).transform((n) => n as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8);
+const plan = { installments: z.coerce.number("ใส่จำนวนงวดเป็นตัวเลข").int("ใส่จำนวนงวดเป็นตัวเลข").min(1, "ใส่จำนวนงวดก่อน").max(120, "ผ่อนได้ไม่เกิน 120 งวด").optional(), installmentsPaid: z.coerce.number("ใส่จำนวนงวดเป็นตัวเลข").int("ใส่จำนวนงวดเป็นตัวเลข").min(0).max(119).optional() };
 const foreign = { originalAmount: z.string().trim().default(""), originalCurrency: z.string().trim().toUpperCase().default("") };
 
 function original(v: { originalAmount: string; originalCurrency: string }) {
@@ -167,14 +169,14 @@ export async function removeSalary(raw: unknown) {
 // ---------- บิล
 export async function addBill(raw: unknown) {
   return act(
-    z.object({ name, amount: baht.optional(), frequency: z.enum(["MONTHLY", "YEARLY"]), dueDay: dayOfMonth, dueMonth: z.coerce.number().int().min(1).max(12).optional(), accountId: optionalId, reserveInAccountId: optionalId, ...foreign }),
+    z.object({ name, amount: baht.optional(), frequency: z.enum(["MONTHLY", "YEARLY"]), dueDay: dayOfMonth, dueMonth: z.coerce.number().int().min(1).max(12).optional(), accountId: optionalId, reserveInAccountId: optionalId, ...plan, ...foreign }),
     raw,
     (u, v) => bills.createBill(u, { ...v, original: original(v) }),
   );
 }
 export async function editBill(raw: unknown) {
   return act(
-    z.object({ id, name, amount: baht.optional(), dueDay: dayOfMonth, dueMonth: z.coerce.number().int().min(1).max(12).optional(), accountId: optionalId, ...foreign }),
+    z.object({ id, name, amount: baht.optional(), dueDay: dayOfMonth, dueMonth: z.coerce.number().int().min(1).max(12).optional(), accountId: optionalId, ...plan, ...foreign }),
     raw,
     (u, v) => bills.editBill(u, v.id, { ...v, original: original(v) }),
   );
@@ -226,6 +228,11 @@ export async function saveDeduction(raw: unknown) {
 }
 export async function importSalary(raw: unknown) {
   return act(z.object({ year }), raw, (u, v) => tax.importSalary(u, v.year));
+}
+
+// ---------- Badge
+export async function saveShelf(raw: unknown) {
+  return act(z.object({ badges: z.array(z.string().max(40)).max(50) }), raw, (u, v) => setShelf(u, v.badges));
 }
 
 // ---------- ตั้งค่า

@@ -20,22 +20,6 @@ function SyncForm({ account, onClose }: { account: AccountView; onClose: () => v
   );
 }
 
-export function SyncButton({ accounts }: { accounts: AccountView[] }) {
-  const [id, setId] = useState<string | null>(null);
-  const account = accounts.find((a) => a.id === id);
-  return (
-    <>
-      <Button variant="secondary" onClick={() => setId(accounts[0].id)}>ปรับยอดให้ตรง</Button>
-      {account && (
-        <Modal title="ปรับยอดให้ตรงกับเงินจริง" onClose={() => setId(null)}>
-          <SelectField label="บัญชี" value={account.id} onChange={setId} options={options(accounts)} />
-          <SyncForm key={account.id} account={account} onClose={() => setId(null)} />
-        </Modal>
-      )}
-    </>
-  );
-}
-
 function TransferForm({ accounts, card, onClose }: { accounts: AccountView[]; card?: AccountView; onClose: () => void }) {
   const [key] = useIdempotencyKey();
   const sources = accounts.filter((a) => a.type !== "CARD");

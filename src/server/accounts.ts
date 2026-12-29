@@ -107,7 +107,8 @@ export async function closeAccount(userId: string, id: string) {
     if (!a) throw new NotFoundError();
     if (a.balance !== 0) throw new RuleError("ต้องให้ยอดเป็น 0 ก่อนถึงจะปิดได้");
     if (await tx.pocket.count({ where: { userId, accountId: id, closedAt: null } })) throw new RuleError("ยังมีกระเป๋าอยู่ในบัญชีนี้");
-    if (await tx.bill.count({ where: { userId, accountId: id, endedAt: null } })) throw new RuleError("ยังมีบิลที่จ่ายจากบัญชีนี้");
+    const bills = await tx.bill.findMany({ where: { userId, accountId: id, endedAt: null }, select: { installments: true, installmentsPaid: true, _count: { select: { payments: { where: { transaction: { deletedAt: null } } } } } } });
+    if (bills.some((b) => b.installments === null || b.installmentsPaid + b._count.payments < b.installments)) throw new RuleError("ยังมีบิลที่จ่ายจากบัญชีนี้");
     if (a.type !== "CARD" && all.filter((x) => x.type !== "CARD").length < 2) throw new RuleError("ต้องเหลือบัญชีธนาคารหรือเงินสดอย่างน้อย 1 บัญชี");
     if (a.isPrimary) throw new RuleError("ตั้งบัญชีอื่นเป็นบัญชีหลักก่อน");
     await tx.moneyAccount.update({ where: { id }, data: { closedAt: new Date() } });

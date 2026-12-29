@@ -106,6 +106,12 @@ describe("forecast", () => {
 describe("due", () => {
   it("รายเดือนวันที่ 31 ในเดือนสั้น", () => expect(dueDates({ frequency: "MONTHLY", dueDay: 31, startsOn: "2027-01-01" }, "2027-01-25", "2027-03-25")).toEqual(["2027-01-31", "2027-02-28"]));
   it("ไม่คืนวันก่อนเริ่มบิล และไม่รวมวันสุดท้าย", () => expect(dueDates({ frequency: "MONTHLY", dueDay: 25, startsOn: "2027-01-26" }, "2027-01-01", "2027-03-25")).toEqual(["2027-02-25"]));
+  it("ผ่อนเป็นงวด นับจากงวดแรกแม้ถามแค่ช่วงท้าย", () => {
+    const plan = { frequency: "MONTHLY" as const, dueDay: 31, startsOn: "2027-01-10", count: 3 };
+    expect(dueDates(plan, "2027-01-10", "2028-01-01")).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
+    expect(dueDates(plan, "2027-03-01", "2028-01-01")).toEqual(["2027-03-31"]);
+    expect(dueDates(plan, "2027-04-01", "2028-01-01")).toEqual([]);
+  });
   it("รายปี", () => expect(dueDates({ frequency: "YEARLY", dueDay: 5, dueMonth: 3, startsOn: "2026-01-01" }, "2026-01-01", "2028-01-01")).toEqual(["2026-03-05", "2027-03-05"]));
 });
 

@@ -6,9 +6,9 @@ import { addBill, editBill, endBill } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { thaiDay } from "@/domain/cycle";
+import { thaiDay, thaiMonth } from "@/domain/cycle";
 import { CURRENCIES, toThb, type Rate } from "@/domain/currency";
-import { formatBaht } from "@/domain/money";
+import { formatBaht, parseBaht } from "@/domain/money";
 import { MONTH_OPTIONS, plain } from "@/lib/labels";
 import type { DueBill, listBills } from "@/server/bills";
 import { DueBills } from "./bills";
@@ -44,22 +44,38 @@ function ForeignAmount({ bill, rates }: { bill?: BillItem; rates: Rate[] }) {
   );
 }
 
+/** ผ่อนเป็นงวด ใส่ยอดต่องวด */
+function PlanFields({ bill }: { bill?: BillItem }) {
+  const [amount, setAmount] = useState(bill ? plain(bill.amount) : "");
+  const [total, setTotal] = useState(bill?.plan ? String(bill.plan.of) : "");
+  const [before, setBefore] = useState(bill?.plan?.before ? String(bill.plan.before) : "");
+  const each = parseBaht(amount), left = Number(total) - Number(before);
+  return (
+    <>
+      <Money label="งวดละ" name="amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <div className="grid grid-cols-2 gap-2.5"><Field label="ผ่อนทั้งหมดกี่งวด" name="installments" inputMode="numeric" value={total} onChange={(e) => setTotal(e.target.value)} /><Field label="จ่ายไปแล้วกี่งวด" name="installmentsPaid" inputMode="numeric" placeholder="0" value={before} onChange={(e) => setBefore(e.target.value)} /></div>
+      {!bill && each !== null && left > 0 && <p className="text-sm text-soft" aria-live="polite">เหลือ {left} งวด รวม <b className="text-base text-white">{formatBaht(each * left)}</b> บาท</p>}
+    </>
+  );
+}
+
 /** ใช้ทั้งเพิ่มและแก้ไข */
 function BillForm({ bill, accounts, rates, onDone, onCancel }: { bill?: BillItem; accounts: BillAccount[]; rates: Rate[]; onDone: () => void; onCancel?: () => void }) {
-  const [frequency, setFrequency] = useState<"MONTHLY" | "YEARLY">(bill?.frequency ?? "MONTHLY");
+  const [frequency, setFrequency] = useState<"MONTHLY" | "YEARLY" | "PLAN">(bill?.plan ? "PLAN" : (bill?.frequency ?? "MONTHLY"));
   const [reserve, setReserve] = useState(true);
   const [foreign, setForeign] = useState(Boolean(bill?.originalAmount));
   const yearly = frequency === "YEARLY";
+  const plan = frequency === "PLAN";
   const money = accounts.filter((a) => a.type !== "CARD");
   const primary = accounts.find((a) => a.isPrimary);
   const others = accounts.filter((a) => !a.isPrimary).sort((a, b) => Number(b.type === "CARD") - Number(a.type === "CARD"));
   const [other, setOther] = useState(others.some((a) => a.id === bill?.accountId));
   return (
-    <ActionForm action={bill ? editBill : addBill} extra={bill ? { id: bill.id } : { frequency }} submit={bill ? "บันทึก" : "เพิ่มบิล"} toast={bill ? "แก้บิลแล้ว" : "เพิ่มบิลแล้ว"} cancel={onCancel} onDone={onDone}>
+    <ActionForm action={bill ? editBill : addBill} extra={bill ? { id: bill.id } : { frequency: plan ? "MONTHLY" : frequency }} submit={bill ? "บันทึก" : "เพิ่มบิล"} toast={bill ? "แก้บิลแล้ว" : "เพิ่มบิลแล้ว"} cancel={onCancel} onDone={onDone}>
       <Field label="ชื่อบิล" name="name" maxLength={40} defaultValue={bill?.name} />
-      {!bill && <Segments label="จ่ายบ่อยแค่ไหน" value={frequency} onChange={setFrequency} options={[{ value: "MONTHLY", label: "รายเดือน" }, { value: "YEARLY", label: "รายปี" }]} />}
-      {foreign ? <ForeignAmount bill={bill} rates={rates} /> : <Money label="ยอดเงิน" name="amount" defaultValue={bill && plain(bill.amount)} />}
-      <CheckRow checked={foreign} onChange={setForeign}>คิดเงินเป็นสกุลต่างประเทศ</CheckRow>
+      {!bill && <Segments label="จ่ายบ่อยแค่ไหน" value={frequency} onChange={setFrequency} options={[{ value: "MONTHLY", label: "รายเดือน" }, { value: "YEARLY", label: "รายปี" }, { value: "PLAN", label: "ผ่อนเป็นงวด" }]} />}
+      {plan ? <PlanFields bill={bill} /> : foreign ? <ForeignAmount bill={bill} rates={rates} /> : <Money label="ยอดเงิน" name="amount" defaultValue={bill && plain(bill.amount)} />}
+      {!plan && <CheckRow checked={foreign} onChange={setForeign}>คิดเงินเป็นสกุลต่างประเทศ</CheckRow>}
       <div className="grid grid-cols-2 gap-2.5"><SelectField label="ครบกำหนดวันที่" name="dueDay" options={days} defaultValue={bill?.dueDay} />{yearly && <SelectField label="เดือน" name="dueMonth" options={MONTH_OPTIONS} defaultValue={bill?.dueMonth ?? undefined} />}</div>
       {!other && <p className="text-sm text-soft">จ่ายจากบัญชีหลัก ({primary?.name})</p>}
       {others.length > 0 && <CheckRow checked={other} onChange={setOther}>จ่ายด้วยบัตรหรือบัญชีอื่น</CheckRow>}
@@ -89,7 +105,7 @@ export function BillsView({ due, bills, accounts, rates, today }: { due: DueBill
             {!bills.length && <Empty>ยังไม่มีบิล เพิ่มอันแรกจากช่องด้านข้าง</Empty>}
             {bills.map((b) => (
               <Row key={b.id}>
-                <RowText title={b.name}>{b.frequency === "YEARLY" ? `ทุกปี วันที่ ${b.dueDay} ${MONTH_OPTIONS[(b.dueMonth ?? 1) - 1].label}` : `ทุกเดือน วันที่ ${b.dueDay}`}, {b.accountLabel}</RowText>
+                <RowText title={b.name}>{b.frequency === "YEARLY" ? `ทุกปี วันที่ ${b.dueDay} ${MONTH_OPTIONS[(b.dueMonth ?? 1) - 1].label}` : `ทุกเดือน วันที่ ${b.dueDay}`}, {b.accountLabel}{b.plan && <><br />เหลือ {b.plan.left} จาก {b.plan.of} งวด อีก {formatBaht(b.amount * b.plan.left)} บาท หมด {thaiMonth(b.plan.last)}</>}</RowText>
                 {b.originalAmount && <span className="text-sm text-soft">{b.originalAmount} {b.originalCurrency}</span>}
                 <b>{b.originalAmount && "≈ "}{formatBaht(b.amount)}</b>
                 <div className="-mr-2.5 flex">

@@ -19,8 +19,10 @@ const close = () => { try { sessionStorage.setItem(KEY, A!.id); } catch {} liste
 /** เรียกตอนออกจากระบบ */
 export const resetAnnouncement = () => { try { sessionStorage.removeItem(KEY); } catch {} };
 
+export const useAnnouncementOpen = () => useSyncExternalStore(subscribe, waiting, () => false);
+
 export function Announcement() {
-  const open = useSyncExternalStore(subscribe, waiting, () => false);
+  const open = useAnnouncementOpen();
   if (!A) return null;
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>

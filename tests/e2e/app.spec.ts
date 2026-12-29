@@ -5,6 +5,8 @@ import { deleteUser, joinToken, signIn, sql } from "./session";
 
 /** ปิดประกาศไว้ก่อน ให้ test อื่นกดหน้าจอได้ */
 const hideNews = (page: Page) => page.addInitScript((id) => sessionStorage.setItem("announcement", id), ANNOUNCEMENT?.id ?? "");
+/** ปลดล็อก Badge แล้วมี popup บังจอ test ที่ไม่เกี่ยวจึงปิดไว้ */
+const BADGE_API = "**/api/achievements";
 let userId = "";
 const errors: string[] = [];
 test.beforeEach(async ({ context, page }) => {
@@ -13,6 +15,7 @@ test.beforeEach(async ({ context, page }) => {
   page.on("console", (m) => { if (m.type() === "error") errors.push(`${m.text()} ${m.location().url}`); });
   userId = await signIn(context);
   await hideNews(page);
+  await page.route(BADGE_API, (r) => r.fulfill({ json: { badges: [] } }));
 });
 test.afterEach(async () => {
   await deleteUser(userId);
@@ -123,17 +126,18 @@ test("จด แก้ ลบ เลิกทำ แล้วตัวเลข�
   await page.getByRole("button", { name: "จดรายจ่าย" }).click();
   await expect(page.getByText("ใส่ยอดเงินก่อน")).toBeVisible();
 
+  await nav(page, "รายการ");
   await page.getByRole("button", { name: "ลบ ก๋วยเตี๋ยว" }).click();
-  await expect(available(page)).toHaveText("17,000");
+  await expect(page.getByRole("button", { name: "แก้ไข ก๋วยเตี๋ยว" })).toHaveCount(0);
   await page.getByRole("button", { name: "เลิกทำ" }).click();
-  await expect(available(page)).toHaveText("16,879.50");
-
   await page.getByRole("button", { name: "แก้ไข ก๋วยเตี๋ยว" }).click();
   await page.getByRole("dialog").getByLabel("จำนวนเงิน").fill("100");
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   await page.getByRole("dialog").getByRole("button", { name: "วันที่" }).click();
   await page.locator(`[data-day="${today}"] button, button[data-day="${today}"]`).first().click();
   await page.getByRole("button", { name: "บันทึก", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await nav(page, "หน้าแรก");
   await expect(available(page)).toHaveText("16,900");
 
   await page.getByRole("radio", { name: "รายรับ" }).click();
@@ -194,9 +198,12 @@ test("บิล กระเป๋า บัญชี และจ่ายบ�
   await expect(page.getByRole("button", { name: "จ่ายบัตรใบนี้" })).toHaveCount(0);
   await nav(page, "หน้าแรก");
   await expect(available(page)).toHaveText("14,400"); // จ่ายบัตรไม่ใช่รายจ่ายใหม่
-  await page.getByRole("button", { name: "ปรับยอดให้ตรง" }).click();
+  await nav(page, "บัญชี");
+  await page.getByRole("button", { name: "ปรับยอด" }).first().click();
   await page.getByLabel("ยอดเงินตอนนี้").fill("16000");
-  await page.getByRole("button", { name: "ปรับยอด", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "ปรับยอด", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await nav(page, "หน้าแรก");
   await expect(available(page)).toHaveText("14,000");
 });
 
@@ -484,4 +491,108 @@ test("กดเมนูแล้วเห็นว่ากำลังโห�
   await expect(page.getByLabel("ค้นหารายการ")).toBeVisible();
   await page.getByRole("link", { name: "อาหาร" }).click();
   await expect(page.locator("a [data-pending]").first()).toBeVisible({ timeout: 700 });
+});
+
+test("ปลดล็อก Badge ขึ้น popup ครั้งเดียว และหน้ารวมบอกแค่ชื่อ", async ({ page }) => {
+  const shot = async (n: string) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/${n}.png`, fullPage: !n.startsWith("badge") }); } };
+  await start(page);
+  await page.unroute(BADGE_API);
+  await page.getByLabel("จำนวนเงิน").first().fill("120");
+  await page.getByRole("button", { name: "จดรายจ่าย" }).click();
+  const popup = page.getByRole("dialog", { name: "ก้าวแรกสู่ความจน" });
+  await expect(popup).toBeVisible();
+  await expect(popup.locator("img")).toHaveJSProperty("naturalWidth", 245);
+  await shot("badge");
+  await popup.getByRole("button", { name: "รับไว้ทั้งน้ำตา" }).click();
+  await expect(popup).toHaveCount(0);
+  await expect.poll(async () => (await sql(`select 1 from "EarnedBadge" where "userId" = $1 and "seenAt" is not null`, [userId])).length).toBe(1);
+  const again = page.waitForResponse(BADGE_API);
+  await page.reload();
+  expect((await (await again).json()).badges).toEqual([]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^เมนูของ/ }).click();
+  await page.getByRole("menuitem", { name: "Achievement" }).click();
+  await expect(page.getByText("ได้แล้ว 1 จาก 31")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "ก้าวแรกสู่ความจน" })).toContainText("ได้เมื่อ");
+  await expect(page.getByRole("listitem").filter({ hasText: "มาม่ามิชลิน" })).toContainText("ยังไม่ได้");
+  await expect(page.getByText("??????")).toHaveCount(2);
+  await expect(page.getByText("หมูแดงมาแว้ว")).toHaveCount(0);
+  for (const img of await page.locator("main li img").all()) await img.scrollIntoViewIfNeeded();
+  expect(await page.locator("main li img").evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).naturalWidth).length)).toBe(0);
+  await shot("collection");
+  await sql(`insert into "EarnedBadge" ("userId", "badge") values ($1, 'ink-waruntorn'), ($1, 'mabelz-pixxie')`, [userId]);
+  await page.reload();
+  await page.getByRole("dialog", { name: "หมูแดงมาแว้ว" }).getByRole("button", { name: "ดูอันต่อไป (อีก 1)" }).click();
+  await expect(page.getByRole("dialog", { name: "แพ้ทางมาเบล" }).locator("img")).toHaveJSProperty("naturalWidth", 480);
+  await shot("badge-tall");
+  await page.getByRole("dialog").getByRole("button", { name: "รับไว้ทั้งน้ำตา" }).click();
+  await expect(page.getByText("ได้แล้ว 3 จาก 31")).toBeVisible();
+  await expect(page.getByText("??????")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("collection-m");
+});
+
+test("ผ่อนเป็นงวด เห็นงวดที่เหลือ จ่ายงวดสุดท้ายแล้วหายไปจากบิลประจำ", async ({ page }) => {
+  await start(page);
+  await nav(page, "บิล");
+  await page.getByRole("radio", { name: "ผ่อนเป็นงวด" }).click();
+  await page.getByLabel("ชื่อบิล").fill("มือถือ");
+  await page.getByLabel("งวดละ").fill("1500");
+  await page.getByLabel("ผ่อนทั้งหมดกี่งวด").fill("10");
+  await page.getByLabel("จ่ายไปแล้วกี่งวด").fill("4");
+  await expect(page.getByText("เหลือ 6 งวด รวม 9,000 บาท")).toBeVisible();
+  await pick(page, "ครบกำหนดวันที่", String(new Date(Date.now() + 7 * 3600_000).getUTCDate()));
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/plan-form.png` });
+  await page.getByRole("button", { name: "เพิ่มบิล" }).click();
+  await expect(page.getByText(/เหลือ 6 จาก 10 งวด อีก 9,000 บาท/)).toBeVisible();
+  await expect(page.getByText(/งวด 5\/10/).first()).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/plan.png` });
+
+  await page.getByRole("button", { name: "แก้ไขบิล มือถือ" }).click();
+  const edit = page.getByRole("dialog");
+  await edit.getByLabel("จ่ายไปแล้วกี่งวด").fill("10");
+  await edit.getByRole("button", { name: "บันทึก" }).click();
+  await expect(edit.getByRole("alert")).toHaveText("จ่ายไปแล้วต้องน้อยกว่างวดทั้งหมด");
+  await edit.getByLabel("จ่ายไปแล้วกี่งวด").fill("9");
+  await edit.getByRole("button", { name: "บันทึก" }).click();
+  await expect(page.getByText(/เหลือ 1 จาก 10 งวด/)).toBeVisible();
+  await page.getByRole("button", { name: "จ่าย มือถือ แล้ว" }).click();
+  await expect(page.getByText("จ่าย มือถือ งวดสุดท้ายแล้ว")).toBeVisible();
+  await expect(page.getByRole("button", { name: "แก้ไขบิล มือถือ" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "จ่าย มือถือ แล้ว" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("เลือก Badge มาโชว์หน้าแรกได้ไม่เกิน 4 อัน", async ({ page }) => {
+  await start(page);
+  await expect(page.getByText("ยังไม่มี Badge")).toBeVisible();
+  await expect(page.getByRole("button", { name: "เลือก Badge" })).toHaveCount(0);
+  for (const b of ["first-step", "3am", "caffeine", "rich-3", "mabelz-pixxie"]) await sql(`insert into "EarnedBadge" ("userId", "badge") values ($1, $2)`, [userId, b]);
+  await page.reload();
+  await expect(page.getByText("มี 5 อันแล้ว")).toBeVisible();
+  await page.getByRole("button", { name: "เลือก Badge" }).click();
+  const dialog = page.getByRole("dialog");
+  for (const name of ["แพ้ทางมาเบล", "ก้าวแรกสู่ความจน", "ตีสามยังจะซื้อ", "รวยไม่ไหวแล้ว III"]) await dialog.getByRole("button", { name }).click();
+  await expect(dialog.getByRole("button", { name: "คาเฟอีนแทนเลือด" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "ตีสามยังจะซื้อ" }).click();
+  await dialog.getByRole("button", { name: "คาเฟอีนแทนเลือด" }).click();
+  if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/shelf-pick.png` }); }
+  await dialog.getByRole("button", { name: "บันทึก" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  const shelf = page.locator("main li b");
+  await expect(shelf).toHaveText(["แพ้ทางมาเบล", "ก้าวแรกสู่ความจน", "รวยไม่ไหวแล้ว III", "คาเฟอีนแทนเลือด"]);
+  if (process.env.SHOTS) {
+    await shelf.last().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${process.env.SHOTS}/home-shelf.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${process.env.SHOTS}/home-shelf-m.png`, fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  await page.getByRole("button", { name: "เลือก Badge" }).click();
+  for (const name of ["แพ้ทางมาเบล", "ก้าวแรกสู่ความจน", "คาเฟอีนแทนเลือด"]) await dialog.getByRole("button", { name }).click();
+  await dialog.getByRole("button", { name: "บันทึก" }).click();
+  await expect(shelf).toHaveText(["รวยไม่ไหวแล้ว III"]);
 });

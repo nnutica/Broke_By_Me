@@ -39,8 +39,12 @@ export interface DeductionRule {
   note?: string;
   max: Satang | null;
   pctOfIncome?: number;
+  /** pctOfIncome คิดจากเงินเดือน 40(1) อย่างเดียว */
+  ofSalary?: boolean;
   group?: string;
-  /** ตัวคูณเงินบริจาค ใช้เพดาน 10% ของเงินได้หลังหักลดหย่อนอื่น */
+  /** ใช้วงเงินที่เหลือของกลุ่มนี้ให้เต็มก่อน ส่วนนั้นไม่นับใน max, pctOfIncome และ group */
+  fillsFirst?: string;
+  /** ตัวคูณเงินบริจาค หักหลังลดหย่อนอื่น 2 เท่าก่อน แล้วจึงบริจาคทั่วไป แต่ละอย่างไม่เกิน 10% ของเงินที่เหลือตอนนั้น */
   donation?: 1 | 2;
   /** ซื้อเพิ่มเพื่อลดภาษีได้ ใช้ในตัวจำลอง */
   buyable?: boolean;
@@ -62,7 +66,7 @@ export interface TaxRules {
 export interface TaxResult {
   gross: Satang;
   expense: Satang;
-  deductions: { id: string; label: string; asked: Satang; used: Satang }[];
+  deductions: { id: string; label: string; asked: Satang; used: Satang; /** สิทธิ์สูงสุดของรายการนี้ ว่าง = ไม่มีเพดาน */ limit: Satang | null }[];
   totalDeductions: Satang;
   net: Satang;
   progressive: Satang;
