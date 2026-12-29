@@ -1,13 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ANNOUNCEMENT } from "../../src/lib/announcement";
+import { BACKGROUNDS } from "../../src/lib/backgrounds";
 import { deleteUser, joinToken, signIn, sql } from "./session";
 
+/** ปิดประกาศไว้ก่อน ให้ test อื่นกดหน้าจอได้ */
+const hideNews = (page: Page) => page.addInitScript((id) => sessionStorage.setItem("announcement", id), ANNOUNCEMENT?.id ?? "");
 let userId = "";
 const errors: string[] = [];
 test.beforeEach(async ({ context, page }) => {
   errors.length = 0;
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error") errors.push(`${m.text()} ${m.location().url}`); });
   userId = await signIn(context);
+  await hideNews(page);
 });
 test.afterEach(async () => {
   await deleteUser(userId);
@@ -74,7 +79,20 @@ test("ตั้งรหัสจากลิงก์ เข้าด้วย�
     await page.reload();
     await expect(page).toHaveURL(/settings/); // เครื่องนี้ยังอยู่ในระบบ
     expect(await sql(`select 1 from "Session" s join "User" u on u.id = s."userId" where u.email = $1`, [email])).toHaveLength(1);
-    await page.getByRole("button", { name: "ออกจากระบบ" }).click();
+    await expect(page.getByRole("button", { name: "ออกจากระบบ" })).toHaveCount(0);
+    const leave = async () => {
+      await page.getByRole("button", { name: /^เมนูของ/ }).click();
+      if (process.env.SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOTS}/menu.png` }); }
+      await page.getByRole("menuitem", { name: "ออกจากระบบ" }).click();
+    };
+    await leave();
+    const ask = page.getByRole("dialog", { name: "ออกจากระบบไหม" });
+    if (process.env.SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOTS}/logout.png` }); }
+    await ask.getByRole("button", { name: "ยกเลิก" }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(page).toHaveURL(/settings/);
+    await leave();
+    await ask.getByRole("button", { name: "ออกจากระบบ" }).click();
     await expect(page).toHaveURL(/login/);
 
     await page.getByLabel("อีเมล").fill(email);
@@ -219,6 +237,100 @@ test("ตั้งบัญชีหลักครั้งเดียว บ�
   await expect(primary).toHaveText("บัญชีเงินเดือน");
 });
 
+test("บิลต่างประเทศ ใส่ดอลลาร์แล้วแอพคิดบาทให้", async ({ page }) => {
+  await start(page);
+  await nav(page, "บิล");
+  const form = page.locator("form").last();
+  await form.getByLabel("ชื่อบิล").fill("Claude");
+  await form.getByLabel("คิดเงินเป็นสกุลต่างประเทศ").click();
+  await form.getByLabel("ยอดเงิน").fill("20");
+  await expect(form.getByText("≈ 690 บาท")).toBeVisible();
+  await expect(form.getByText("1 USD = 34.50 บาท")).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/foreign.png` });
+  await form.getByRole("button", { name: "เพิ่มบิล" }).click();
+  await expect(page.getByText("20 USD", { exact: true })).toBeVisible();
+  await expect(page.getByText("≈ 690").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "แก้ไขบิล Claude" }).click();
+  const edit = page.getByRole("dialog");
+  await pick(page, "สกุลเงิน", "JPY เยน");
+  await expect(edit.getByText("1 JPY = 0.2300 บาท")).toBeVisible();
+  await pick(page, "สกุลเงิน", "GBP ปอนด์");
+  await expect(edit.getByText("ยังไม่มีเรท GBP")).toBeVisible();
+  await pick(page, "สกุลเงิน", "USD ดอลลาร์สหรัฐ");
+  await edit.getByLabel("กำหนดยอดบาทเอง").click();
+  await edit.getByLabel("ยอดประมาณเป็นบาท").fill("705");
+  await edit.getByRole("button", { name: "บันทึก" }).click();
+  await expect(page.getByText("≈ 705").first()).toBeVisible();
+});
+
+test("จดด่วนบนมือถือ มีปุ่มจดซ้ำที่นับจากชื่อ และติดตั้งเป็นแอพได้", async ({ page, request }) => {
+  await start(page);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto("/quick");
+  await expect(available(page)).toHaveText("17,000");
+  await expect(page.getByLabel("จำนวนเงิน")).toBeFocused();
+  for (const [amount, left] of [["50", "16,950"], ["60", "16,890"]]) {
+    await page.getByLabel("จำนวนเงิน").fill(amount);
+    await page.getByLabel("ชื่อรายการ").fill("ข้าวมันไก่");
+    await page.getByRole("button", { name: "จดรายจ่าย" }).click();
+    await expect(available(page)).toHaveText(left);
+  }
+  await page.getByRole("group", { name: "จดซ้ำ" }).getByRole("button", { name: "ข้าวมันไก่ 60" }).click();
+  await expect(available(page)).toHaveText("16,830");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/quick.png` });
+  await page.goto("/quick?type=INCOME");
+  await expect(page.getByRole("button", { name: "จดรายรับ" })).toBeVisible();
+
+  for (const [path, start] of [["/", "/"], ["/quick", "/quick"]]) {
+    await page.goto(path);
+    const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+    const m = await (await request.get(href!)).json();
+    expect(m).toMatchObject({ start_url: start, display: "standalone" });
+    for (const url of [...m.icons.map((i: { src: string }) => i.src), ...m.shortcuts.map((x: { url: string }) => x.url)]) expect((await request.get(url)).ok(), url).toBe(true);
+  }
+  await page.goto("/settings");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settings-m.png`, fullPage: true });
+  await page.getByRole("link", { name: "เปิดหน้าจดด่วน" }).click();
+  await expect(page).toHaveURL(/quick/);
+});
+
+test("ประกาศขึ้นเมื่อเข้าเว็บใหม่ ปิดแล้วไม่ขึ้นซ้ำในแท็บเดิม และเลิกขึ้นเมื่อหมดเขต", async ({ context, page }) => {
+  test.skip(!ANNOUNCEMENT);
+  await start(page);
+  const at = (d: string) => new Date(d + "T10:00:00+07:00");
+  const news = (p: Page) => p.getByRole("dialog", { name: "ประกาศ" });
+  const open = async (day: string, size = { width: 1440, height: 900 }) => {
+    const p = await context.newPage();
+    await p.setViewportSize(size);
+    await p.clock.setFixedTime(at(day));
+    await p.goto("/");
+    return p;
+  };
+  const first = await open(ANNOUNCEMENT!.until);
+  await expect(news(first).getByRole("img")).toBeVisible();
+  const button = news(first).getByRole("button", { name: ANNOUNCEMENT!.button });
+  await expect(button).toBeInViewport({ ratio: 1 });
+  if (process.env.SHOTS) { await first.waitForTimeout(1200); await first.screenshot({ path: `${process.env.SHOTS}/news.png` }); }
+  await button.click();
+  await expect(news(first)).toHaveCount(0);
+  await nav(first, "บิล");
+  await expect(first.getByRole("heading", { name: "บิล", exact: true })).toBeVisible();
+  await first.reload();
+  await expect(first.getByRole("heading", { name: "บิล", exact: true })).toBeVisible();
+  await expect(news(first)).toHaveCount(0);
+
+  const phone = await open(ANNOUNCEMENT!.until, { width: 390, height: 700 });
+  await expect(news(phone).getByRole("button", { name: ANNOUNCEMENT!.button })).toBeInViewport({ ratio: 1 });
+  if (process.env.SHOTS) { await phone.waitForTimeout(1200); await phone.screenshot({ path: `${process.env.SHOTS}/news-m.png` }); }
+  await news(phone).getByRole("img").click();
+  await expect(news(phone)).toHaveCount(0);
+
+  const late = await open("2099-01-01");
+  await expect(available(late)).toBeVisible();
+  await expect(news(late)).toHaveCount(0);
+});
+
 test("หน้า About อ่านได้โดยไม่ต้อง login", async ({ context, page }) => {
   await context.clearCookies();
   await page.goto("/login");
@@ -288,10 +400,31 @@ test("ภาษีคำนวณสดและตั้งค่าได้",
   await page.reload();
   await expect(page.getByTestId("tax-balance")).toHaveText("19,500");
 
-  await page.goto("/settings");
+  await page.getByRole("button", { name: /^เมนูของ/ }).click();
+  await page.getByRole("menuitem", { name: "ตั้งค่า" }).click();
+  await expect(page).toHaveURL(/settings/);
   await page.getByLabel("ชื่อที่ให้เรียก").fill("พี่นัท");
   await page.getByRole("button", { name: "บันทึกชื่อ" }).click();
-  await expect(page.getByRole("link", { name: "พี่นัท" })).toContainText("พี่นัท");
+  await expect(page.getByRole("button", { name: "เมนูของ พี่นัท" })).toContainText("พี่นัท");
+  for (const b of BACKGROUNDS.toReversed()) {
+    await page.getByRole("button", { name: b.name }).click();
+    await expect(page.locator(".scene")).toHaveAttribute("style", new RegExp(b.src));
+    await expect(page.getByRole("button", { name: b.name })).toHaveAttribute("aria-pressed", "true");
+    expect((await page.request.get(b.src)).ok()).toBe(true);
+    if (process.env.SHOTS) {
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: `${process.env.SHOTS}/bg-${b.key}-settings.png` });
+      const p = await page.context().newPage();
+      await hideNews(p);
+      await p.goto("/");
+      await p.waitForTimeout(1200);
+      await p.screenshot({ path: `${process.env.SHOTS}/bg-${b.key}.png` });
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.waitForTimeout(500);
+      await p.screenshot({ path: `${process.env.SHOTS}/bg-${b.key}-m.png` });
+      await p.close();
+    }
+  }
   await page.getByLabel("เลือกรูปพื้นหลังของตัวเอง").setInputFiles("public/icon.png");
   await expect(page.locator(".scene")).toHaveAttribute("style", /blob:/);
   await page.reload();

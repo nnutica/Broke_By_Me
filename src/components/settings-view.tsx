@@ -8,9 +8,8 @@ import { Slider } from "@/components/ui/slider";
 import { thaiMonth } from "@/domain/cycle";
 import { formatBaht } from "@/domain/money";
 import type { SalaryPeriod } from "@/domain/tax/salary";
-import { authClient } from "@/lib/auth-client";
 import { cropAvatar, type Crop } from "@/lib/avatar-image";
-import { BACKGROUNDS, OWN } from "@/lib/backgrounds";
+import { BACKGROUNDS, OWN, thumbnail } from "@/lib/backgrounds";
 import { MONTH_OPTIONS, PASSWORD_MIN } from "@/lib/labels";
 import { clearBackground, saveBackground } from "@/lib/own-background";
 import { cn } from "@/lib/utils";
@@ -53,7 +52,7 @@ export function ProfileCard({ name, email, avatarId, canUpload }: { name: string
         ) : <p className="flex-1 text-sm text-soft">ใส่รูปได้เมื่อเจ้าของแอพตั้งค่าที่เก็บรูปแล้ว</p>}
       </div>
       <ActionForm action={updateProfile} submit="บันทึกชื่อ" toast="บันทึกชื่อแล้ว"><Field label="ชื่อที่ให้เรียก" name="displayName" defaultValue={name} maxLength={40} /></ActionForm>
-      <CardHead title={<span className="text-sm font-normal wrap-anywhere text-soft">{email}</span>}><Button variant="secondary" onClick={async () => { await authClient.signOut(); location.href = "/login"; }}>ออกจากระบบ</Button></CardHead>
+      <p className="text-sm wrap-anywhere text-soft">{email}</p>
       {image && <AvatarCrop image={image} pending={pending} onSave={upload} onClose={() => setImage(null)} />}
     </Card>
   );
@@ -138,7 +137,7 @@ export function SalaryCard({ salaries, today }: { salaries: (SalaryPeriod & { id
   );
 }
 
-const tile = "relative grid h-[84px] w-[132px] items-end rounded-2xl bg-black/30 bg-cover bg-center px-3 py-2 text-left text-sm inset-ring inset-ring-white/35 text-shadow-[0_1px_6px_#000]";
+const tile = "relative grid h-[84px] w-full items-end rounded-2xl bg-black/30 bg-cover bg-center px-3 py-2 text-left text-sm inset-ring inset-ring-white/35 text-shadow-[0_1px_6px_#000]";
 const picked = "ring-3 ring-lime";
 
 export function LookCard({ background, tint, reduceEffects }: { background: string; tint: number; reduceEffects: boolean }) {
@@ -157,12 +156,12 @@ export function LookCard({ background, tint, reduceEffects }: { background: stri
   return (
     <Card className="grid gap-3.5">
       <h2>หน้าตา</h2>
-      <div className="flex flex-wrap gap-3" role="group" aria-label="รูปพื้นหลัง">
+      <div className="@container"><div className="grid grid-cols-2 gap-3 @md:grid-cols-4" role="group" aria-label="รูปพื้นหลัง">
         {BACKGROUNDS.map((b) => (
-          <button key={b.key} className={cn(tile, "cursor-pointer", background === b.key && picked)} style={{ backgroundImage: `url(${b.src})` }} aria-pressed={background === b.key} disabled={pending} onClick={() => run(updateProfile, { background: b.key, glassTint: b.tint }, { onDone: () => void clearBackground().catch(() => {}) })}>{b.name}</button>
+          <button key={b.key} className={cn(tile, "cursor-pointer", background === b.key && picked)} style={{ backgroundImage: `linear-gradient(transparent 35%, rgba(5,7,14,.8)), url("${thumbnail(b.src)}")` }} aria-pressed={background === b.key} disabled={pending} onClick={() => run(updateProfile, { background: b.key, glassTint: b.tint }, { onDone: () => void clearBackground().catch(() => {}) })}>{b.name}</button>
         ))}
-        <PickImage label="เลือกรูปพื้นหลังของตัวเอง" disabled={busy} onPick={own} className={cn(tile, background === OWN && picked)}>{busy ? "กำลังใส่รูป" : "รูปของตัวเอง"}</PickImage>
-      </div>
+        <PickImage label="เลือกรูปพื้นหลังของตัวเอง" disabled={busy} onPick={own} className={cn(tile, background === OWN && picked)}>{busy ? "กำลังใส่รูป" : "ไม่พอใจรูป งั้นก็เปลี่ยนเองเลย"}</PickImage>
+      </div></div>
       <p className="text-sm text-soft">รูปของตัวเองอยู่ในเบราว์เซอร์นี้เท่านั้น เปิดเครื่องอื่นจะเห็นรูปแรกของแอพ</p>
       <div>
         <span className="text-sm text-soft">ความเข้มกระจก</span>

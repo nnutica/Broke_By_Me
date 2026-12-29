@@ -1,9 +1,9 @@
 {
   "name": "broke-by-me",
-  "version": "0.2.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "prisma generate && next dev",
     "build": "next build",
     "vercel-build": "vitest run src && prisma migrate deploy && next build",
     "start": "next start",

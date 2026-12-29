@@ -35,6 +35,11 @@ export default async function SettingsPage() {
           <Rows>{accounts.map((a) => <Row key={a.id}><RowText title={a.name}>{ACCOUNT_TYPES[a.type]}{a.type !== "CARD" && !a.isSpendable && ", ไม่นับว่าใช้ได้"}</RowText><b>{formatBaht(a.type === "CARD" ? -a.balance : a.balance)}</b></Row>)}</Rows>
         </Card>
         <LookCard background={p.background} tint={p.glassTint} reduceEffects={p.reduceEffects} />
+        <Card className="grid gap-3">
+          <CardHead title="จดด่วนบนมือถือ"><Link className={buttonVariants({ variant: "secondary" })} href="/quick">เปิดหน้าจดด่วน</Link></CardHead>
+          <p className="text-soft"><b className="text-white">Android</b> เปิดเว็บใน Chrome กดเมนู ⋮ แล้วเลือกติดตั้งหรือเพิ่มลงหน้าจอหลัก เสร็จแล้วกดไอคอนค้าง จะมีเมนูจดรายจ่ายกับจดรายรับ</p>
+          <p className="text-soft"><b className="text-white">iPhone</b> เปิดหน้าจดด่วนใน Safari กดแชร์ แล้วเลือกเพิ่มไปยังหน้าจอโฮม</p>
+        </Card>
         <DangerCard />
       </div>
       <AboutLink />

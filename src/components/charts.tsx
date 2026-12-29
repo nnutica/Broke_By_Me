@@ -77,9 +77,9 @@ export function FlowCard(p: { start: string; today: string; daysLeft: number; pe
         })}
         {W > 0 && (
           <>
-            {now > 3 && <text x={L} y={H - 5}>{dayName(0)}</text>}
+            {x(now) - L > 72 && <text x={L} y={H - 5}>{dayName(0)}</text>}
             <text x={Math.max(L + 18, x(now))} y={H - 5} textAnchor="middle">วันนี้</text>
-            {total - now > 4 && <text x={W - L} y={H - 5} textAnchor="end">{dayName(total)}</text>}
+            {W - L - x(now) > 72 && <text x={W - L} y={H - 5} textAnchor="end">{dayName(total)}</text>}
           </>
         )}
         {tip && (

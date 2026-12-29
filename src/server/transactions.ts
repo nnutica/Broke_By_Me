@@ -201,15 +201,13 @@ export async function suggestCategory(userId: string, name: string): Promise<str
   return m?.defaultCategory?.key ?? null;
 }
 
-/** รายจ่ายที่จดบ่อยสุด 4 อย่างใน 60 วัน */
+/** รายจ่ายที่จดซ้ำบ่อยสุด 4 อย่างใน 60 วัน นับจากชื่อ ราคาต่างกันก็นับรวม แล้วใช้ยอดกับบัญชีของครั้งล่าสุด */
 export async function frequentItems(userId: string) {
-  const rows = await db.transaction.groupBy({
-    by: ["name", "amountSatang", "categoryId", "fromAccountId"],
-    where: { userId, deletedAt: null, type: "EXPENSE", merchantId: { not: null }, billPayment: null, fromAccount: { closedAt: null }, occurredOn: { gte: toDate(addDays(todayBangkok(), -60)) } },
-    _count: true,
-    orderBy: { _count: { id: "desc" } },
-    take: 4,
-  });
-  const categories = new Map((await db.category.findMany({ where: { userId } })).map((c) => [c.id, c.key]));
-  return rows.filter((r) => r._count > 1).map((r) => ({ name: r.name, amount: num(r.amountSatang), categoryKey: categories.get(r.categoryId ?? "") ?? "etc", accountId: r.fromAccountId! }));
+  const where = { userId, deletedAt: null, type: "EXPENSE" as const, billPayment: null, fromAccount: { closedAt: null }, occurredOn: { gte: toDate(addDays(todayBangkok(), -60)) } };
+  const groups = await db.transaction.groupBy({ by: ["merchantId"], where: { ...where, merchantId: { not: null } }, _count: true, _max: { createdAt: true }, having: { merchantId: { _count: { gt: 1 } } }, orderBy: [{ _count: { merchantId: "desc" } }, { _max: { createdAt: "desc" } }], take: 4 });
+  const ids = groups.map((g) => g.merchantId!);
+  const latest = await db.transaction.findMany({ where: { ...where, merchantId: { in: ids } }, distinct: ["merchantId"], orderBy: [{ occurredOn: "desc" }, { createdAt: "desc" }], include: { category: { select: { key: true } } } });
+  return latest
+    .sort((a, b) => ids.indexOf(a.merchantId!) - ids.indexOf(b.merchantId!))
+    .map((t) => ({ name: t.name, amount: num(t.amountSatang), categoryKey: t.category?.key ?? "etc", accountId: t.fromAccountId! }));
 }

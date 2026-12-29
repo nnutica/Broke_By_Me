@@ -5,6 +5,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Broke By Me", template: "%s | Broke By Me" },
   description: "Zero Balance Wallet Cry ทนอีกนิด เงินจะออกแล้ว",
+  manifest: "/app.webmanifest",
+  appleWebApp: { title: "Broke By Me", statusBarStyle: "black" },
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = { themeColor: "#10131f" };

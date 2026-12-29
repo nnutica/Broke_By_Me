@@ -94,7 +94,7 @@ model Profile {
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   displayName   String
   payDay        Int // 1-31 ถ้าเดือนนั้นไม่มีวันนี้ ใช้วันสุดท้ายของเดือน
-  background    String    @default("city") // city | own (รูปอยู่ใน IndexedDB)
+  background    String    @default("city") // key ใน src/lib/backgrounds.ts | own (รูปอยู่ใน IndexedDB)
   avatarId      String?   // ไฟล์ avatars/<id> ใน Object Storage ว่าง = ใช้ตัวอักษรแรกของชื่อ
   glassTint     Int       @default(44) // 15-90
   reduceEffects Boolean   @default(false)
@@ -241,6 +241,7 @@ model Bill {
   account          MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
   originalAmount   Decimal?      @db.Decimal(14, 2)
   originalCurrency String?
+  autoRate         Boolean       @default(false) // แอพคิดยอดบาทจากเรทล่าสุดให้
   startsOn         DateTime      @db.Date
   endedAt          DateTime?
   reservePocketId  String?       @unique
@@ -248,6 +249,14 @@ model Bill {
   payments         BillPayment[]
 
   @@index([userId])
+}
+
+/// ใช้ร่วมกันทุกคน ไม่มีข้อมูลผู้ใช้
+model ExchangeRate {
+  currency  String   @id
+  thb       Decimal  @db.Decimal(18, 8) // กี่บาทต่อ 1 หน่วย
+  asOf      DateTime @db.Date
+  fetchedAt DateTime
 }
 
 model BillPayment {

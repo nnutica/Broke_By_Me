@@ -5,11 +5,13 @@ import { cleanName, getAccount, primaryAccount } from "./accounts";
 import { big, fromDate, num, toDate } from "./convert";
 import { db, type Tx } from "./db";
 import { isUniqueViolation, NotFoundError, RuleError } from "./errors";
+import { estimateThb } from "./rates";
 import { insertTransaction, pocketHeld } from "./transactions";
 
 export interface NewBill {
   name: string;
-  amount: Satang;
+  /** ว่าง = คิดจาก original ด้วยเรทล่าสุด และปรับตามเรททุกวัน */
+  amount?: Satang;
   frequency: "MONTHLY" | "YEARLY";
   dueDay: number;
   dueMonth?: number;
@@ -39,21 +41,22 @@ export async function createBill(userId: string, b: NewBill, today: LocalDate = 
   return db.$transaction(async (tx) => {
     if (b.accountId) await getAccount(userId, b.accountId, tx);
     const name = cleanName(b.name);
+    const amount = b.amount ?? (await estimateThb(b.original, tx));
     let reservePocketId: string | undefined;
     if (b.frequency === "YEARLY" && b.reserveInAccountId) {
       const a = await getAccount(userId, b.reserveInAccountId, tx);
       if (a.type === "CARD") throw new RuleError("เก็บเงินไว้ในบัตรเครดิตไม่ได้");
-      const p = await tx.pocket.create({ data: { userId, accountId: a.id, kind: "LOCKED", name, targetSatang: big(b.amount), planPerCycleSatang: big(monthlyShare(b.amount)) } });
+      const p = await tx.pocket.create({ data: { userId, accountId: a.id, kind: "LOCKED", name, targetSatang: big(amount), planPerCycleSatang: big(monthlyShare(amount)) } });
       reservePocketId = p.id;
     }
     const row = await tx.bill.create({
-      data: { userId, name, amountSatang: big(b.amount), frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.frequency === "YEARLY" ? b.dueMonth : null, accountId: b.accountId, originalAmount: b.original?.amount, originalCurrency: b.original?.currency, startsOn: toDate(today), reservePocketId },
+      data: { userId, name, amountSatang: big(amount), autoRate: b.amount === undefined, frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.frequency === "YEARLY" ? b.dueMonth : null, accountId: b.accountId, originalAmount: b.original?.amount, originalCurrency: b.original?.currency, startsOn: toDate(today), reservePocketId },
     });
     return row.id;
   });
 }
 
-export interface BillEdit { name: string; amount: Satang; dueDay: number; dueMonth?: number; accountId?: string; original?: { amount: string; currency: string } }
+export interface BillEdit { name: string; amount?: Satang; dueDay: number; dueMonth?: number; accountId?: string; original?: { amount: string; currency: string } }
 
 /** แก้บิลที่มีอยู่ รายการที่จ่ายไปแล้วไม่เปลี่ยน เปลี่ยนรายเดือนเป็นรายปีไม่ได้ ให้เพิ่มบิลใหม่ */
 export async function editBill(userId: string, id: string, e: BillEdit, today: LocalDate = todayBangkok()) {
@@ -65,6 +68,7 @@ export async function editBill(userId: string, id: string, e: BillEdit, today: L
     if (yearly && !e.dueMonth) throw new RuleError("เลือกเดือนที่ครบกำหนด");
     const dueMonth = yearly ? e.dueMonth! : null;
     const name = cleanName(e.name);
+    const amount = e.amount ?? (await estimateThb(e.original, tx));
     let startsOn = fromDate(b.startsOn);
     if (b.dueDay !== e.dueDay || b.dueMonth !== dueMonth) {
       const moved = (d: LocalDate) => {
@@ -78,8 +82,8 @@ export async function editBill(userId: string, id: string, e: BillEdit, today: L
       const [first] = dueDates({ frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, startsOn }, startsOn, addDays(startsOn, 400));
       startsOn = first <= today || payments.some((p) => !p.transaction.deletedAt) ? moved(first) : today;
     }
-    await tx.bill.update({ where: { id }, data: { name, amountSatang: big(e.amount), startsOn: toDate(startsOn), dueDay: e.dueDay, dueMonth, accountId: e.accountId ?? null, originalAmount: e.original?.amount ?? null, originalCurrency: e.original?.currency ?? null } });
-    if (b.reservePocketId) await tx.pocket.update({ where: { id: b.reservePocketId }, data: { name, targetSatang: big(e.amount), planPerCycleSatang: big(monthlyShare(e.amount)) } });
+    await tx.bill.update({ where: { id }, data: { name, amountSatang: big(amount), autoRate: e.amount === undefined, startsOn: toDate(startsOn), dueDay: e.dueDay, dueMonth, accountId: e.accountId ?? null, originalAmount: e.original?.amount ?? null, originalCurrency: e.original?.currency ?? null } });
+    if (b.reservePocketId) await tx.pocket.update({ where: { id: b.reservePocketId }, data: { name, targetSatang: big(amount), planPerCycleSatang: big(monthlyShare(amount)) } });
   });
 }
 
@@ -96,7 +100,7 @@ export async function endBill(userId: string, id: string) {
 
 export async function listBills(userId: string) {
   const [rows, primary] = await Promise.all([db.bill.findMany({ where: { userId, endedAt: null }, include: { account: { select: { name: true } } }, orderBy: [{ frequency: "asc" }, { dueDay: "asc" }] }), primaryAccount(userId)]);
-  return rows.map((b) => ({ id: b.id, name: b.name, amount: num(b.amountSatang), frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, accountId: b.accountId, accountLabel: b.account?.name ?? primary.name, originalAmount: b.originalAmount?.toString() ?? "", originalCurrency: b.originalCurrency ?? "" }));
+  return rows.map((b) => ({ id: b.id, name: b.name, amount: num(b.amountSatang), frequency: b.frequency, dueDay: b.dueDay, dueMonth: b.dueMonth, accountId: b.accountId, accountLabel: b.account?.name ?? primary.name, originalAmount: b.originalAmount?.toString() ?? "", originalCurrency: b.originalCurrency ?? "", autoRate: b.autoRate }));
 }
 
 /** ทุกงวดตั้งแต่เริ่มบิลจนถึงก่อน to งวดที่จ่ายแล้วคืนเฉพาะที่ครบกำหนดตั้งแต่ paidSince */

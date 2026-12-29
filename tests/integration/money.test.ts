@@ -79,6 +79,10 @@ describe("รายการ", () => {
     for (let i = 0; i < 2; i++) await record(u, { type: "EXPENSE", amount: B(750), accountId: a["บัตรหลัก"], name: "Claude Code", categoryKey: "shop", idempotencyKey: key() });
     expect(await suggestCategory(u, " claude  code ")).toBe("shop");
     expect(await frequentItems(u)).toEqual([{ name: "Claude Code", amount: B(750), categoryKey: "shop", accountId: a["บัตรหลัก"] }]);
+    // ราคาต่างกันนับรวม ใช้ยอดกับบัญชีของครั้งล่าสุด จดครั้งเดียวไม่ขึ้น
+    for (const [amount, account] of [[50, "เงินสด"], [60, "เงินสด"], [55, "บัญชีใช้จ่าย"]] as const) await record(u, { type: "EXPENSE", amount: B(amount), accountId: a[account], name: "ข้าวมันไก่", categoryKey: "food", idempotencyKey: key() });
+    await record(u, { type: "EXPENSE", amount: B(20), accountId: a["เงินสด"], name: "น้ำ", categoryKey: "food", idempotencyKey: key() });
+    expect((await frequentItems(u)).map((f) => [f.name, f.amount, f.accountId])).toEqual([["ข้าวมันไก่", B(55), a["บัญชีใช้จ่าย"]], ["Claude Code", B(750), a["บัตรหลัก"]]]);
   });
 
   run("แบ่งหน้าไม่ซ้ำไม่หาย", async (u) => {

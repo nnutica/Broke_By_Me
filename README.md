@@ -10,9 +10,9 @@ A personal finance web app that answers one question: **how much can I still spe
 
 - **Spendable balance**: what is really left after card debt, upcoming bills and savings plans, with a daily allowance until payday
 - **Forecast**: whether your money will last until the next salary at your current pace
-- **Quick add**: log an expense, income or refund in seconds, with categories learned from past entries
+- **Quick add**: log an expense, income or refund in seconds, with one-tap buttons for things you buy often. Install it on your phone and log straight from the home screen
 - **Accounts and cards**: as many bank accounts, cash wallets and credit cards as you like, with transfers and balance sync
-- **Bills**: monthly, yearly and foreign currency bills, with an option to set aside 1/12 of a yearly bill each month
+- **Bills**: monthly, yearly and foreign currency bills converted to baht at the daily rate, with an option to set aside 1/12 of a yearly bill each month
 - **Pockets**: savings goals and locked money, filled with animated liquid
 - **Thai income tax**: yearly estimate with deductions, plus a "what if I buy more RMF" simulator
 - **Broke mode**: spend it all and the whole screen turns grey while the wallet cries

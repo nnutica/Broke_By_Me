@@ -42,8 +42,8 @@ export default async function AboutPage() {
             <p>Broke By Me จะเข้ามาช่วยคุณเอง ถ้าเทียบกับเจ้าอื่นในตลาด แอพเรานั้น</p>
           </div>
           {/* จุดไข่ปลาไหลลงมา ให้ต้องเลื่อนก่อนเจอมุก */}
-          <div aria-hidden className="my-8 grid h-[58vh] content-between justify-items-start pl-1">
-            {[0.3, 0.45, 0.6, 0.8, 1].map((opacity) => <i key={opacity} className="size-2.5 rounded-full bg-white" style={{ opacity }} />)}
+          <div aria-hidden className="my-8 grid h-32 content-between justify-items-start pl-1">
+            {[0.5, 1].map((opacity) => <i key={opacity} className="size-2.5 rounded-full bg-white" style={{ opacity }} />)}
           </div>
           <p className="text-[clamp(28px,4vw,42px)] leading-snug font-semibold tracking-tight text-balance">ก็ไม่ได้ต่างจากของคนอื่นหรอก</p>
           <p className="mt-2 text-xl">แค่ชื่อกวนตีนกว่าเฉยๆ</p>

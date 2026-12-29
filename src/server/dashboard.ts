@@ -1,5 +1,6 @@
 import { addDays, daysUntil, todayBangkok, type LocalDate } from "@/domain/cycle";
 import { balanceHistory, forecast } from "@/domain/forecast";
+import { moneyLevel } from "@/domain/level";
 import { computeSpendable } from "@/domain/spendable";
 import { listAccounts } from "./accounts";
 import { billsUntil } from "./bills";
@@ -41,6 +42,8 @@ export async function getDashboard(userId: string, today: LocalDate = todayBangk
   const elapsed = Math.max(0, daysUntil(cycle.startDate, today));
   const spendByDay = Array.from({ length: elapsed + 1 }, (_, i) => spend(addDays(cycle.startDate, i)));
   const last7Days = Array.from({ length: 7 }, (_, i) => Math.max(0, spend(addDays(today, i - 7))));
+  const spent = Math.max(0, spendByDay.reduce((a, b) => a + b, 0));
+  const ahead = forecast({ available: spendable.available, last7Days, daysLeft: spendable.daysLeft });
 
   return {
     today,
@@ -48,11 +51,13 @@ export async function getDashboard(userId: string, today: LocalDate = todayBangk
     accounts,
     bills,
     spendable,
+    spent,
+    level: moneyLevel(spendable.available, spent, ahead.enough && ahead.runsOutInDays !== null),
     frequent,
     latest: latest.items,
     spendByDay,
     history: balanceHistory(spendable.available, spendByDay),
-    forecast: forecast({ available: spendable.available, last7Days, daysLeft: spendable.daysLeft }),
+    forecast: ahead,
     byCategory: [...byCategory.values()].filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount),
   };
 }

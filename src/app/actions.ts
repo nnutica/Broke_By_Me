@@ -167,14 +167,14 @@ export async function removeSalary(raw: unknown) {
 // ---------- บิล
 export async function addBill(raw: unknown) {
   return act(
-    z.object({ name, amount: baht, frequency: z.enum(["MONTHLY", "YEARLY"]), dueDay: dayOfMonth, dueMonth: z.coerce.number().int().min(1).max(12).optional(), accountId: optionalId, reserveInAccountId: optionalId, ...foreign }),
+    z.object({ name, amount: baht.optional(), frequency: z.enum(["MONTHLY", "YEARLY"]), dueDay: dayOfMonth, dueMonth: z.coerce.number().int().min(1).max(12).optional(), accountId: optionalId, reserveInAccountId: optionalId, ...foreign }),
     raw,
     (u, v) => bills.createBill(u, { ...v, original: original(v) }),
   );
 }
 export async function editBill(raw: unknown) {
   return act(
-    z.object({ id, name, amount: baht, dueDay: dayOfMonth, dueMonth: z.coerce.number().int().min(1).max(12).optional(), accountId: optionalId, ...foreign }),
+    z.object({ id, name, amount: baht.optional(), dueDay: dayOfMonth, dueMonth: z.coerce.number().int().min(1).max(12).optional(), accountId: optionalId, ...foreign }),
     raw,
     (u, v) => bills.editBill(u, v.id, { ...v, original: original(v) }),
   );
