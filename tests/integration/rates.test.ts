@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { billsUntil, createBill, editBill, listBills, payBill } from "@/server/bills";
 import { db } from "@/server/db";
+import { todayBangkok } from "@/domain/cycle";
 import { listPockets } from "@/server/pockets";
 import { listRates, refreshRates } from "@/server/rates";
 import { fakeRates } from "../fake-rates";
@@ -40,10 +41,15 @@ test("บิลต่างประเทศคิดบาทให้ ปร�
 
   await payBill(u, auto, "2027-01-20", { amount: B(712) }, TODAY);
   state.thb = 36;
-  await refreshRates(start + 5 * HOUR); // ยังไม่ครบวัน
+  await refreshRates(start + 1.5 * HOUR); // ถามไปไม่ถึงชั่วโมง
   expect((await amounts()).Claude[0]).toBe(B(690));
-  await refreshRates(start + 30 * HOUR);
+  const tomorrow = start + 24 * HOUR;
+  state.date = todayBangkok(new Date(tomorrow));
+  await refreshRates(tomorrow); // เรทในเครื่องเป็นของวันก่อน ดึงใหม่ได้เลย
   expect((await amounts()).Claude[0]).toBe(B(720));
+  const calls = state.calls;
+  await refreshRates(Date.parse(`${state.date}T23:59:00+07:00`)); // มีเรทของวันนี้แล้ว ไม่ดึงซ้ำทั้งวัน
+  expect(state.calls).toBe(calls);
   expect((await amounts())["กำหนดเอง"][0]).toBe(B(700));
   expect((await billsUntil(u, "2027-02-25", "2026-12-25")).filter((b) => b.name === "Claude").map((b) => [b.paid, b.amount])).toEqual([[true, B(712)], [false, B(720)]]);
 

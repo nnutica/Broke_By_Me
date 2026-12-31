@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { CURRENCIES, ratesInThb, toThb, type Rate } from "@/domain/currency";
+import { todayBangkok } from "@/domain/cycle";
 import type { Satang } from "@/domain/money";
 import { fromDate, toDate } from "./convert";
 import { db, type Tx } from "./db";
@@ -8,7 +9,7 @@ import { RuleError } from "./errors";
 
 /** Frankfurter ฟรี ไม่ใช้ key ส่งไปแค่ชื่อสกุลเงิน */
 const API = "https://api.frankfurter.dev";
-const FRESH_MS = 20 * 3600_000;
+const RECHECK_MS = 3600_000;
 const RETRY_MS = 10 * 60_000;
 const shape = z.array(z.object({ date: z.iso.date(), quote: z.string(), rate: z.number() }));
 let lastTry = 0;
@@ -17,10 +18,10 @@ export async function listRates(tx: Tx = db): Promise<Rate[]> {
   return (await tx.exchangeRate.findMany()).map((r) => ({ currency: r.currency, thb: Number(r.thb), asOf: fromDate(r.asOf) }));
 }
 
-/** ดึงเรทใหม่วันละครั้ง แล้วปรับยอดบิลที่ให้แอพคิดบาทให้ ดึงไม่ได้ใช้เรทเดิมต่อ */
+/** ได้เรทของวันนี้แล้วไม่ดึงซ้ำ ยังไม่ได้ก็ถามใหม่ได้ทุกชั่วโมง แล้วปรับยอดบิลที่ให้แอพคิดบาทให้ ดึงไม่ได้ใช้เรทเดิมต่อ */
 export async function refreshRates(now = Date.now()): Promise<void> {
-  const latest = await db.exchangeRate.findFirst({ orderBy: { fetchedAt: "desc" }, select: { fetchedAt: true } });
-  if ((latest && now - latest.fetchedAt.getTime() < FRESH_MS) || now - lastTry < RETRY_MS) return;
+  const latest = await db.exchangeRate.findFirst({ orderBy: { fetchedAt: "desc" }, select: { fetchedAt: true, asOf: true } });
+  if ((latest && (fromDate(latest.asOf) >= todayBangkok(new Date(now)) || now - latest.fetchedAt.getTime() < RECHECK_MS)) || now - lastTry < RETRY_MS) return;
   lastTry = now;
   try {
     const quotes = ["THB", ...CURRENCIES.map((c) => c.code).filter((c) => c !== "USD")].join(",");
