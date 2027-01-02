@@ -398,14 +398,16 @@ test("ภาษีคำนวณสดและตั้งค่าได้",
   await page.getByLabel("รายได้ทั้งปีก่อนหัก").fill("600000");
   await page.getByRole("dialog").getByRole("button", { name: "เพิ่มรายได้" }).click();
   await expect(page.getByRole("button", { name: "แก้ไข ลูกค้า ก" })).toBeVisible();
+  // ปีภาษี 2569 คนที่สมัครใน ธ.ค. มีเงินเดือน 1 เดือน สมัครปีถัดไปไม่มี
   // รายได้ 630,000 - ค่าใช้จ่าย 100,000 - ส่วนตัว 60,000 = 470,000 ภาษี 7,500 + 17,000
-  await expect(page.getByTestId("tax-balance")).toHaveText("24,500");
+  const joinedLater = new Date(Date.now() + 7 * 3600_000).getUTCFullYear() > 2026;
+  await expect(page.getByTestId("tax-balance")).toHaveText(joinedLater ? "21,500" : "24,500");
   await page.getByLabel(/^RMF/).fill("50000");
-  await expect(page.getByTestId("tax-balance")).toHaveText("19,500");
+  await expect(page.getByTestId("tax-balance")).toHaveText(joinedLater ? "16,500" : "19,500");
   await page.getByLabel(/^RMF/).blur();
   await expect.poll(async () => (await sql(`select "amountSatang" from "DeductionEntry" d join "TaxYear" t on t.id = d."taxYearId" where t."userId" = $1 and "ruleId" = 'rmf'`, [userId]))[0]?.amountSatang).toBe("5000000");
   await page.reload();
-  await expect(page.getByTestId("tax-balance")).toHaveText("19,500");
+  await expect(page.getByTestId("tax-balance")).toHaveText(joinedLater ? "16,500" : "19,500");
 
   await page.getByRole("button", { name: /^เมนูของ/ }).click();
   await page.getByRole("menuitem", { name: "ตั้งค่า" }).click();
@@ -506,6 +508,7 @@ test("ปลดล็อก Badge ขึ้น popup ครั้งเดีย
   await popup.getByRole("button", { name: "รับไว้ทั้งน้ำตา" }).click();
   await expect(popup).toHaveCount(0);
   await expect.poll(async () => (await sql(`select 1 from "EarnedBadge" where "userId" = $1 and "seenAt" is not null`, [userId])).length).toBe(1);
+  await page.waitForLoadState("networkidle"); // ไม่ให้จับคำตอบของหน้าเก่า
   const again = page.waitForResponse(BADGE_API);
   await page.reload();
   expect((await (await again).json()).badges).toEqual([]);

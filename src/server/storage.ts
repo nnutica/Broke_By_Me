@@ -17,13 +17,17 @@ async function send(method: "GET" | "PUT" | "DELETE", key: string, body?: Uint8A
   if (!c) throw new Error("ยังไม่ได้ตั้งค่า Object Storage ใน .env");
   // region อยู่ในชื่อ host อยู่แล้ว ไม่ใช้ AWS_REGION เพราะ Vercel ตั้งค่านั้นเป็นของตัวเอง
   const region = new URL(c.endpoint).hostname.match(/\.([a-z]+-[a-z]+-\d)\.aws\./)?.[1] ?? "ap-southeast-1";
-  const client = new AwsClient({ accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, service: "s3", region, retries: 1 });
-  return client.fetch(`${c.endpoint.replace(/\/$/, "")}/${BUCKET}/${key}`, {
-    method,
-    body,
-    headers: { "x-amz-content-sha256": createHash("sha256").update(body ?? "").digest("hex"), ...(type ? { "content-type": type } : {}) },
-    signal: AbortSignal.timeout(15_000),
-  });
+  const client = new AwsClient({ accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, service: "s3", region });
+  const url = `${c.endpoint.replace(/\/$/, "")}/${BUCKET}/${key}`;
+  const headers = { "x-amz-content-sha256": createHash("sha256").update(body ?? "").digest("hex"), ...(type ? { "content-type": type } : {}) };
+  const once = async () => {
+    const signed = await client.sign(url, { method, body, headers });
+    // ส่ง body ตรงๆ ห้ามส่ง Request ทั้งก้อน (client.fetch ทำแบบนั้น) เพราะ Next แปลงเป็น stream
+    // แล้วขนาดไฟล์หายไป Neon ตอบ 501
+    return fetch(url, { method, body, headers: signed.headers, signal: AbortSignal.timeout(15_000) });
+  };
+  const r = await once();
+  return r.status >= 500 ? once() : r;
 }
 
 export async function putObject(key: string, body: Uint8Array<ArrayBuffer>, type: string) {
